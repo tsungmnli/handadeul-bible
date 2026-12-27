@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -37,7 +38,8 @@ fun BibleBookIntroScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(MaterialTheme.colorScheme.background)
+            .navigationBarsPadding(),
     ) {
         HandadeulTopBar(
             title = introduction?.title ?: "$bookName 이해하기",
@@ -48,7 +50,12 @@ fun BibleBookIntroScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(HandadeulSpacing.screenHorizontal),
+                .padding(
+                    start = HandadeulSpacing.screenHorizontal,
+                    end = HandadeulSpacing.screenHorizontal,
+                    top = HandadeulSpacing.screenHorizontal,
+                    bottom = HandadeulSpacing.xl,
+                ),
             verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.md),
         ) {
             Text(

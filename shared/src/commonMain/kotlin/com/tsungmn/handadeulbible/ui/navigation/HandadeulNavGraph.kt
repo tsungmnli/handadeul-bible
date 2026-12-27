@@ -1,19 +1,24 @@
 package com.tsungmn.handadeulbible.ui.navigation
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,15 +26,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.navigation.NavDestination.Companion.hasRoute
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
-import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.tsungmn.handadeulbible.core.di.HandadeulContainer
 import com.tsungmn.handadeulbible.ui.components.ClipChip
@@ -65,6 +69,9 @@ import kotlinx.serialization.Serializable
  */
 @Serializable
 sealed interface HandadeulRoute {
+    @Serializable
+    data object MainTabs : HandadeulRoute
+
     @Serializable
     data object Home : HandadeulRoute
 
@@ -105,6 +112,7 @@ fun HandadeulRoute.toTabOrNull(): HandadeulTab? = when (this) {
     HandadeulRoute.Bible -> HandadeulTab.BIBLE
     HandadeulRoute.Recording -> HandadeulTab.RECORDING
     HandadeulRoute.Hymn -> HandadeulTab.HYMN
+    HandadeulRoute.MainTabs,
     HandadeulRoute.Appendix,
     HandadeulRoute.Settings,
     HandadeulRoute.BibleSearch,
@@ -142,36 +150,145 @@ fun HandadeulAppShell(
     }
 
     val navController = rememberNavController()
-    val backStackEntry by navController.currentBackStackEntryAsState()
-    val currentDestination = backStackEntry?.destination
-
-    val selectedTab: HandadeulTab? = when {
-        currentDestination == null -> HandadeulTab.HOME
-        currentDestination.hasRoute<HandadeulRoute.Home>() -> HandadeulTab.HOME
-        currentDestination.hasRoute<HandadeulRoute.Bible>() -> HandadeulTab.BIBLE
-        currentDestination.hasRoute<HandadeulRoute.Recording>() -> HandadeulTab.RECORDING
-        currentDestination.hasRoute<HandadeulRoute.Hymn>() -> HandadeulTab.HYMN
-        else -> null
-    }
+    var selectedTab by rememberSaveable { mutableStateOf(HandadeulTab.HOME) }
+    val tabStateHolder = rememberSaveableStateHolder()
 
     fun navigateToTab(tab: HandadeulTab) {
-        navController.navigate(tab.toRoute()) {
-            popUpTo(navController.graph.findStartDestination().id) {
-                saveState = true
-            }
-            launchSingleTop = true
-            restoreState = true
-        }
+        selectedTab = tab
     }
 
     HandadeulTheme(darkTheme = effectiveDark) {
-        Scaffold(
+        Surface(
             modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            bottomBar = {
-                if (selectedTab != null) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
+            color = MaterialTheme.colorScheme.background,
+        ) {
+            NavHost(
+                navController = navController,
+                startDestination = HandadeulRoute.MainTabs,
+                modifier = Modifier.fillMaxSize(),
+                enterTransition = { fadeIn(animationSpec = tween(durationMillis = 220)) },
+                exitTransition = { fadeOut(animationSpec = tween(durationMillis = 220)) },
+                popEnterTransition = { fadeIn(animationSpec = tween(durationMillis = 220)) },
+                popExitTransition = { fadeOut(animationSpec = tween(durationMillis = 220)) },
+            ) {
+                composable<HandadeulRoute.MainTabs> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background),
+                    ) {
+                        Crossfade(
+                            targetState = selectedTab,
+                            animationSpec = tween(durationMillis = 220),
+                            label = "MainTabCrossfade",
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                        ) { tab ->
+                            tabStateHolder.SaveableStateProvider(key = tab) {
+                                when (tab) {
+                                    HandadeulTab.HOME -> {
+                                        val homeUiState by homeViewModel.uiState.collectAsState()
+                                        HomeScreen(
+                                            uiState = homeUiState,
+                                            isWorshipMode = appState.isWorshipMode,
+                                            scriptureScale = scriptureScale,
+                                            onToggleWorshipMode = {
+                                                appState = appState.copy(isWorshipMode = !appState.isWorshipMode)
+                                            },
+                                            onOpenSettings = { navController.navigate(HandadeulRoute.Settings) },
+                                            onOpenDailyVerse = { dailyVerse ->
+                                                bibleViewModel.openPassage(
+                                                    bookId = dailyVerse.bookId,
+                                                    chapter = dailyVerse.chapter,
+                                                    targetVerse = dailyVerse.verse,
+                                                )
+                                                navigateToTab(HandadeulTab.BIBLE)
+                                            },
+                                            onOpenReadingPlan = { navigateToTab(HandadeulTab.BIBLE) },
+                                            onStartRecording = {
+                                                appState = appState.copy(isRecordingActive = true)
+                                                navigateToTab(HandadeulTab.RECORDING)
+                                            },
+                                            onOpenRecentSermon = { navigateToTab(HandadeulTab.RECORDING) },
+                                            onOpenSearchHistory = {
+                                                bibleViewModel.onQuickJumpQueryChanged("")
+                                                navController.navigate(HandadeulRoute.BibleSearch)
+                                            },
+                                            onOpenMemos = { navigateToTab(HandadeulTab.BIBLE) },
+                                            onOpenBookmarks = { navigateToTab(HandadeulTab.BIBLE) },
+                                            onOpenAppendix = { navController.navigate(HandadeulRoute.Appendix) },
+                                            onRetry = { homeViewModel.refresh() },
+                                        )
+                                    }
+
+                                    HandadeulTab.BIBLE -> {
+                                        val bibleUiState by bibleViewModel.uiState.collectAsState()
+                                        BibleScreen(
+                                            uiState = bibleUiState,
+                                            isWorshipMode = appState.isWorshipMode,
+                                            worshipScriptureScale = scriptureScale,
+                                            onToggleWorshipMode = {
+                                                appState = appState.copy(isWorshipMode = !appState.isWorshipMode)
+                                            },
+                                            onOpenPassage = bibleViewModel::openPassage,
+                                            onPreviousChapter = bibleViewModel::goToPreviousChapter,
+                                            onNextChapter = bibleViewModel::goToNextChapter,
+                                            onToggleVerseSelection = bibleViewModel::toggleVerseSelection,
+                                            onClearSelection = bibleViewModel::clearSelection,
+                                            onToggleBookmarkSelected = bibleViewModel::toggleBookmarkSelected,
+                                            onToggleHighlightSelected = bibleViewModel::toggleHighlightSelected,
+                                            onSaveMemoForSelected = bibleViewModel::saveMemoForSelected,
+                                            onBuildCopyTextForSelected = bibleViewModel::buildCopyTextForSelected,
+                                            onIncreaseFontScale = bibleViewModel::increaseFontScale,
+                                            onDecreaseFontScale = bibleViewModel::decreaseFontScale,
+                                            onOpenSearchPage = {
+                                                bibleViewModel.onQuickJumpQueryChanged("")
+                                                navController.navigate(HandadeulRoute.BibleSearch)
+                                            },
+                                            onOpenTranslationsPage = {
+                                                navController.navigate(HandadeulRoute.BibleTranslations)
+                                            },
+                                            onOpenBookIntroPage = {
+                                                navController.navigate(HandadeulRoute.BibleBookIntro)
+                                            },
+                                            onOpenSheet = bibleViewModel::openSheet,
+                                            onDismissSheet = bibleViewModel::dismissSheet,
+                                            onClearSnackbar = bibleViewModel::clearSnackbar,
+                                            onRetry = bibleViewModel::retry,
+                                        )
+                                    }
+
+                                    HandadeulTab.RECORDING -> {
+                                        RecordingShellScreen(
+                                            isRecordingActive = appState.isRecordingActive,
+                                            onToggleRecording = {
+                                                appState = appState.copy(isRecordingActive = !appState.isRecordingActive)
+                                            },
+                                        )
+                                    }
+
+                                    HandadeulTab.HYMN -> {
+                                        HymnShellScreen(
+                                            isMiniPlayerVisible = appState.miniPlayer.isVisible,
+                                            onStartSampleHymn = {
+                                                appState = appState.copy(
+                                                    miniPlayer = MiniPlayerState(
+                                                        isVisible = true,
+                                                        title = "115장 기쁘다 구주 오셨네",
+                                                        subtitle = "새찬송가 · 샘플 미니 플레이어",
+                                                        isPlaying = true,
+                                                        supportsLyricMode = true,
+                                                        isWithLyrics = true,
+                                                    ),
+                                                )
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         GlobalMiniPlayer(
                             visible = appState.miniPlayer.isVisible,
                             title = appState.miniPlayer.title,
@@ -195,99 +312,21 @@ fun HandadeulAppShell(
                             },
                             onClose = {
                                 appState = appState.copy(
-                                    miniPlayer = appState.miniPlayer.copy(isVisible = false, isPlaying = false),
+                                    miniPlayer = appState.miniPlayer.copy(
+                                        isVisible = false,
+                                        isPlaying = false,
+                                    ),
                                 )
                             },
                             onOpenPlayer = { navigateToTab(HandadeulTab.HYMN) },
                         )
+
                         HandadeulBottomBar(
                             selectedTab = selectedTab,
                             onTabSelected = ::navigateToTab,
                             isRecordingActive = appState.isRecordingActive,
                         )
                     }
-                }
-            },
-        ) { innerPadding ->
-            NavHost(
-                navController = navController,
-                startDestination = HandadeulRoute.Home,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-            ) {
-                composable<HandadeulRoute.Home> {
-                    val homeUiState by homeViewModel.uiState.collectAsState()
-
-                    HomeScreen(
-                        uiState = homeUiState,
-                        isWorshipMode = appState.isWorshipMode,
-                        scriptureScale = scriptureScale,
-                        onToggleWorshipMode = {
-                            appState = appState.copy(isWorshipMode = !appState.isWorshipMode)
-                        },
-                        onOpenSettings = { navController.navigate(HandadeulRoute.Settings) },
-                        onOpenDailyVerse = { dailyVerse ->
-                            bibleViewModel.openPassage(
-                                bookId = dailyVerse.bookId,
-                                chapter = dailyVerse.chapter,
-                                targetVerse = dailyVerse.verse,
-                            )
-                            navigateToTab(HandadeulTab.BIBLE)
-                        },
-                        onOpenReadingPlan = { navigateToTab(HandadeulTab.BIBLE) },
-                        onStartRecording = {
-                            appState = appState.copy(isRecordingActive = true)
-                            navigateToTab(HandadeulTab.RECORDING)
-                        },
-                        onOpenRecentSermon = { navigateToTab(HandadeulTab.RECORDING) },
-                        onOpenSearchHistory = {
-                            bibleViewModel.onQuickJumpQueryChanged("")
-                            navController.navigate(HandadeulRoute.BibleSearch)
-                        },
-                        onOpenMemos = { navigateToTab(HandadeulTab.BIBLE) },
-                        onOpenBookmarks = { navigateToTab(HandadeulTab.BIBLE) },
-                        onOpenAppendix = { navController.navigate(HandadeulRoute.Appendix) },
-                        onRetry = { homeViewModel.refresh() },
-                    )
-                }
-
-                composable<HandadeulRoute.Bible> {
-                    val bibleUiState by bibleViewModel.uiState.collectAsState()
-
-                    BibleScreen(
-                        uiState = bibleUiState,
-                        isWorshipMode = appState.isWorshipMode,
-                        worshipScriptureScale = scriptureScale,
-                        onToggleWorshipMode = {
-                            appState = appState.copy(isWorshipMode = !appState.isWorshipMode)
-                        },
-                        onOpenPassage = bibleViewModel::openPassage,
-                        onPreviousChapter = bibleViewModel::goToPreviousChapter,
-                        onNextChapter = bibleViewModel::goToNextChapter,
-                        onToggleVerseSelection = bibleViewModel::toggleVerseSelection,
-                        onClearSelection = bibleViewModel::clearSelection,
-                        onToggleBookmarkSelected = bibleViewModel::toggleBookmarkSelected,
-                        onToggleHighlightSelected = bibleViewModel::toggleHighlightSelected,
-                        onSaveMemoForSelected = bibleViewModel::saveMemoForSelected,
-                        onBuildCopyTextForSelected = bibleViewModel::buildCopyTextForSelected,
-                        onIncreaseFontScale = bibleViewModel::increaseFontScale,
-                        onDecreaseFontScale = bibleViewModel::decreaseFontScale,
-                        onOpenSearchPage = {
-                            bibleViewModel.onQuickJumpQueryChanged("")
-                            navController.navigate(HandadeulRoute.BibleSearch)
-                        },
-                        onOpenTranslationsPage = {
-                            navController.navigate(HandadeulRoute.BibleTranslations)
-                        },
-                        onOpenBookIntroPage = {
-                            navController.navigate(HandadeulRoute.BibleBookIntro)
-                        },
-                        onOpenSheet = bibleViewModel::openSheet,
-                        onDismissSheet = bibleViewModel::dismissSheet,
-                        onClearSnackbar = bibleViewModel::clearSnackbar,
-                        onRetry = bibleViewModel::retry,
-                    )
                 }
 
                 composable<HandadeulRoute.BibleSearch> {
@@ -327,7 +366,9 @@ fun HandadeulAppShell(
                             translations = success.availableTranslations,
                             primaryId = success.primaryTranslation.id,
                             secondaryId = success.secondaryTranslation?.id,
-                            onClickTranslation = bibleViewModel::onTranslationClicked,
+                            onSelectPrimary = bibleViewModel::selectPrimaryTranslation,
+                            onSelectSecondary = bibleViewModel::selectSecondaryTranslation,
+                            onSwapTranslations = bibleViewModel::swapTranslations,
                             onNavigateBack = { navController.popBackStack() },
                         )
                     } else {
@@ -355,33 +396,6 @@ fun HandadeulAppShell(
                             onNavigateBack = { navController.popBackStack() },
                         )
                     }
-                }
-
-                composable<HandadeulRoute.Recording> {
-                    RecordingShellScreen(
-                        isRecordingActive = appState.isRecordingActive,
-                        onToggleRecording = {
-                            appState = appState.copy(isRecordingActive = !appState.isRecordingActive)
-                        },
-                    )
-                }
-
-                composable<HandadeulRoute.Hymn> {
-                    HymnShellScreen(
-                        isMiniPlayerVisible = appState.miniPlayer.isVisible,
-                        onStartSampleHymn = {
-                            appState = appState.copy(
-                                miniPlayer = MiniPlayerState(
-                                    isVisible = true,
-                                    title = "115장 기쁘다 구주 오셨네",
-                                    subtitle = "새찬송가 · 샘플 미니 플레이어",
-                                    isPlaying = true,
-                                    supportsLyricMode = true,
-                                    isWithLyrics = true,
-                                ),
-                            )
-                        },
-                    )
                 }
 
                 composable<HandadeulRoute.Appendix> {
@@ -414,7 +428,11 @@ private fun RecordingShellScreen(
     isRecordingActive: Boolean,
     onToggleRecording: () -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
         HandadeulTopBar(title = "녹음")
         Column(
             modifier = Modifier
@@ -448,7 +466,11 @@ private fun HymnShellScreen(
     isMiniPlayerVisible: Boolean,
     onStartSampleHymn: () -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
         HandadeulTopBar(
             title = "찬양",
             tintedBackground = true,
@@ -475,7 +497,12 @@ private fun AppendixShellScreen(
     scriptureScale: Float,
     onNavigateBack: () -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .navigationBarsPadding(),
+    ) {
         HandadeulTopBar(
             title = "부록",
             tintedBackground = true,
@@ -485,7 +512,12 @@ private fun AppendixShellScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(HandadeulSpacing.screenHorizontal),
+                .padding(
+                    start = HandadeulSpacing.screenHorizontal,
+                    end = HandadeulSpacing.screenHorizontal,
+                    top = HandadeulSpacing.screenHorizontal,
+                    bottom = HandadeulSpacing.xl,
+                ),
             verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.md),
         ) {
             Surface(
@@ -532,7 +564,12 @@ private fun SettingsShellScreen(
     onToggleWorshipMode: () -> Unit,
     onNavigateBack: () -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .navigationBarsPadding(),
+    ) {
         HandadeulTopBar(
             title = "환경설정",
             onNavigateBack = onNavigateBack,
@@ -541,7 +578,12 @@ private fun SettingsShellScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(HandadeulSpacing.screenHorizontal),
+                .padding(
+                    start = HandadeulSpacing.screenHorizontal,
+                    end = HandadeulSpacing.screenHorizontal,
+                    top = HandadeulSpacing.screenHorizontal,
+                    bottom = HandadeulSpacing.xl,
+                ),
             verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
         ) {
             ReadingPlanCard(

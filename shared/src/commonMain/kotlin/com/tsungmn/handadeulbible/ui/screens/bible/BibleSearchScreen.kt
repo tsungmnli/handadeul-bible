@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -54,9 +56,11 @@ import com.tsungmn.handadeulbible.ui.theme.HandadeulSizes
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSpacing
 import com.tsungmn.handadeulbible.ui.theme.HandadeulTheme
 import handadeul_bible.shared.generated.resources.Res
+import handadeul_bible.shared.generated.resources.ic_book_2
 import handadeul_bible.shared.generated.resources.ic_chevron_right
 import handadeul_bible.shared.generated.resources.ic_search
 import handadeul_bible.shared.generated.resources.ic_sort
+import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 
 private const val SEARCH_TAB_BOOK = 0
@@ -116,7 +120,9 @@ fun BibleSearchScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(MaterialTheme.colorScheme.background)
+            .navigationBarsPadding()
+            .imePadding(),
     ) {
         HandadeulTopBar(
             title = topBarTitle,
@@ -233,8 +239,10 @@ private fun CanonicalBookTabContent(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            horizontal = HandadeulSpacing.screenHorizontal,
-            vertical = HandadeulSpacing.md,
+            start = HandadeulSpacing.screenHorizontal,
+            end = HandadeulSpacing.screenHorizontal,
+            top = HandadeulSpacing.md,
+            bottom = HandadeulSpacing.xl,
         ),
         verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
     ) {
@@ -289,8 +297,10 @@ private fun AlphabeticalSearchTabContent(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            horizontal = HandadeulSpacing.screenHorizontal,
-            vertical = HandadeulSpacing.md,
+            start = HandadeulSpacing.screenHorizontal,
+            end = HandadeulSpacing.screenHorizontal,
+            top = HandadeulSpacing.md,
+            bottom = HandadeulSpacing.xl,
         ),
         verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
     ) {
@@ -312,9 +322,11 @@ private fun AlphabeticalSearchTabContent(
                 val label = buildString {
                     append("${quickJumpMatch.book.fullName} ${quickJumpMatch.chapter}장")
                     if (quickJumpMatch.verse != null) append(" ${quickJumpMatch.verse}절")
-                    append(" 바로 이동 →")
+                    append(" 바로 이동")
                 }
-                Surface(
+                BibleSearchTopActionBanner(
+                    text = label,
+                    leadingIcon = Res.drawable.ic_book_2,
                     onClick = {
                         onSelectPassage(
                             quickJumpMatch.book.bookId,
@@ -322,19 +334,7 @@ private fun AlphabeticalSearchTabContent(
                             quickJumpMatch.verse,
                         )
                     },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(HandadeulRadii.md),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    tonalElevation = HandadeulElevation.flat,
-                    shadowElevation = HandadeulElevation.flat,
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(HandadeulSpacing.md),
-                    )
-                }
+                )
             }
         }
         item {
@@ -420,14 +420,20 @@ private fun AlphabeticalSearchTabContent(
     }
 }
 
+/**
+ * 성경 검색 탭(성경·장·절) 상단 풀폭 액션 배너 공통 규격
+ * - 모든 탭에서 동일한 48dp 최소 높이, 패딩, 아이콘 배치로 탭 전환 시 레이아웃 점프 방지
+ */
 @Composable
-private fun SearchModeToggleBar(
-    isSearchMode: Boolean,
+private fun BibleSearchTopActionBanner(
+    text: String,
+    leadingIcon: DrawableResource,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Surface(
         onClick = onClick,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = HandadeulSizes.bibleModeSwitchHeight),
         shape = RoundedCornerShape(HandadeulRadii.md),
@@ -444,17 +450,17 @@ private fun SearchModeToggleBar(
             horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
         ) {
             Icon(
-                painter = painterResource(
-                    if (isSearchMode) Res.drawable.ic_sort else Res.drawable.ic_search,
-                ),
+                painter = painterResource(leadingIcon),
                 contentDescription = null,
                 modifier = Modifier.size(HandadeulSizes.iconDefault),
                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
             )
             Text(
-                text = if (isSearchMode) "성경순으로 찾기" else "검색으로 찾기",
+                text = text,
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
             Icon(
@@ -465,6 +471,18 @@ private fun SearchModeToggleBar(
             )
         }
     }
+}
+
+@Composable
+private fun SearchModeToggleBar(
+    isSearchMode: Boolean,
+    onClick: () -> Unit,
+) {
+    BibleSearchTopActionBanner(
+        text = if (isSearchMode) "성경순으로 찾기" else "검색으로 찾기",
+        leadingIcon = if (isSearchMode) Res.drawable.ic_sort else Res.drawable.ic_search,
+        onClick = onClick,
+    )
 }
 
 @Composable
@@ -576,14 +594,16 @@ private fun ChapterGridTabContent(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            horizontal = HandadeulSpacing.screenHorizontal,
-            vertical = HandadeulSpacing.md,
+            start = HandadeulSpacing.screenHorizontal,
+            end = HandadeulSpacing.screenHorizontal,
+            top = HandadeulSpacing.md,
+            bottom = HandadeulSpacing.xl,
         ),
         verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
     ) {
         item {
             QuickOpenChapterLink(
-                label = "${book.fullName} ${selectedChapter}장 바로 읽기 →",
+                label = "${book.fullName} ${selectedChapter}장 바로 읽기",
                 onClick = onOpenChapterDirectly,
             )
         }
@@ -613,14 +633,16 @@ private fun VerseGridTabContent(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            horizontal = HandadeulSpacing.screenHorizontal,
-            vertical = HandadeulSpacing.md,
+            start = HandadeulSpacing.screenHorizontal,
+            end = HandadeulSpacing.screenHorizontal,
+            top = HandadeulSpacing.md,
+            bottom = HandadeulSpacing.xl,
         ),
         verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
     ) {
         item {
             QuickOpenChapterLink(
-                label = "${book.fullName} ${chapter}장 처음부터 바로 읽기 →",
+                label = "${book.fullName} ${chapter}장 처음부터 바로 읽기",
                 onClick = onOpenChapterFromStart,
             )
         }
@@ -648,25 +670,11 @@ private fun QuickOpenChapterLink(
     label: String,
     onClick: () -> Unit,
 ) {
-    Surface(
+    BibleSearchTopActionBanner(
+        text = label,
+        leadingIcon = Res.drawable.ic_book_2,
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(HandadeulRadii.md),
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        tonalElevation = HandadeulElevation.flat,
-        shadowElevation = HandadeulElevation.flat,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.titleMedium,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(
-                horizontal = HandadeulSpacing.md,
-                vertical = HandadeulSpacing.sm,
-            ),
-        )
-    }
+    )
 }
 
 @Composable

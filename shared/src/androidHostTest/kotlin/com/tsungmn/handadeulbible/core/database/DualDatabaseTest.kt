@@ -36,7 +36,11 @@ class DualDatabaseTest {
         assertEquals(setOf("ko", "mn", "en", "zh-Hans"), languages)
 
         val translations = repo.getTranslations()
-        assertEquals(4, translations.size)
+        assertEquals(10, translations.size)
+        assertEquals(3, translations.count { it.languageCode == "ko" })
+        assertEquals(2, translations.count { it.languageCode == "mn" })
+        assertEquals(3, translations.count { it.languageCode == "en" })
+        assertEquals(2, translations.count { it.languageCode == "zh-Hans" })
         val koBooks = repo.getLocalizedBooks("ko")
         assertEquals(66, koBooks.size)
         assertEquals(39, koBooks.count { it.testament == "OT" })
@@ -71,6 +75,17 @@ class DualDatabaseTest {
         assertEquals(5, parallel.size)
         assertEquals("태초에 하나님이 천지를 창조하시니라", parallel.first().primaryText)
         assertEquals("Эхэнд Бурхан тэнгэр ба газрыг бүтээжээ.", parallel.first().secondaryText)
+
+        // 동일 언어 내 복수 역본 병렬 비교 (개역개정 + 새번역)
+        val sameLangParallel = repo.getParallelChapter(
+            primaryTranslationId = "ko_krv",
+            secondaryTranslationId = "ko_rnksv",
+            bookId = 1,
+            chapter = 1,
+        )
+        assertEquals(5, sameLangParallel.size)
+        assertEquals("태초에 하나님이 천지를 창조하시니라", sameLangParallel.first().primaryText)
+        assertEquals("태초에 하나님이 천지를 창조하셨다.", sameLangParallel.first().secondaryText)
     }
 
     @Test
