@@ -294,3 +294,33 @@ FROM dictionary_morphemes m
 JOIN dictionary_entries e ON e.id = m.child_entry_id
 WHERE m.parent_entry_id = ?
 ORDER BY m.position;
+
+searchVersesByText:
+SELECT
+    v.translation_id,
+    t.language_code,
+    v.book_id,
+    n.full_name,
+    n.short_name,
+    v.chapter,
+    v.verse,
+    v.text
+FROM verses v
+JOIN translations t ON t.id = v.translation_id
+JOIN book_names n ON n.book_id = v.book_id AND n.language_code = t.language_code
+WHERE v.translation_id = ?
+  AND lower(v.text) LIKE '%' || lower(?) || '%'
+ORDER BY v.book_id, v.chapter, v.verse
+LIMIT 100;
+
+selectAvailableChaptersForBook:
+SELECT DISTINCT chapter
+FROM verses
+WHERE translation_id = ? AND book_id = ?
+ORDER BY chapter;
+
+selectVerseNumbersForChapter:
+SELECT verse
+FROM verses
+WHERE translation_id = ? AND book_id = ? AND chapter = ?
+ORDER BY verse;

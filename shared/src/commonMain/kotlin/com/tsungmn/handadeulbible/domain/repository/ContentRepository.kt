@@ -1,6 +1,7 @@
 package com.tsungmn.handadeulbible.domain.repository
 
 import com.tsungmn.handadeulbible.domain.model.BibleBookInfo
+import com.tsungmn.handadeulbible.domain.model.BookIntroduction
 import com.tsungmn.handadeulbible.domain.model.DailyVerse
 import com.tsungmn.handadeulbible.domain.model.DictionaryEntryDetail
 import com.tsungmn.handadeulbible.domain.model.LanguageInfo
@@ -36,6 +37,27 @@ interface ContentRepository {
         targetLang: String,
         word: String,
     ): DictionaryEntryDetail?
+
+    suspend fun searchVerses(
+        translationId: String,
+        query: String,
+    ): List<DailyVerse>
+
+    suspend fun getAvailableChapters(
+        translationId: String,
+        bookId: Int,
+    ): List<Int>
+
+    suspend fun getVerseNumbers(
+        translationId: String,
+        bookId: Int,
+        chapter: Int,
+    ): List<Int>
+
+    suspend fun getBookIntroduction(
+        bookId: Int,
+        languageCode: String,
+    ): BookIntroduction?
 }
 
 /**

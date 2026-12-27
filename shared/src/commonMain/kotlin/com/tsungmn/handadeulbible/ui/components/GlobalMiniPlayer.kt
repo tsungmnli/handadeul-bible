@@ -163,13 +163,15 @@ fun GlobalMiniPlayer(
 
 /**
  * 예배 모드 원탭 토글 (어두운 예배당: 화면 꺼짐 방지 + 다크 톤 강제 + 본문 글자 1단계 확대)
+ * - Surface(onClick)을 직접 사용해 48dp 최소 터치 영역을 보장하면서도
+ *   클릭 리플이 둥근 필 영역 바깥으로 넘치지 않도록 클리핑합니다.
  */
 @Composable
 fun WorshipModeToggle(
     isWorshipMode: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
-    label: String = "예배",
+    label: String = "예배 모드",
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val containerColor = if (isWorshipMode) colorScheme.primary else colorScheme.surface
@@ -180,46 +182,40 @@ fun WorshipModeToggle(
         null
     }
 
-    Box(
-        modifier = modifier
-            .defaultMinSize(minHeight = HandadeulSizes.minTouchTarget)
-            .clickable(role = Role.Switch, onClick = onToggle)
-            .semantics {
-                selected = isWorshipMode
-                role = Role.Switch
-            },
-        contentAlignment = Alignment.Center,
+    Surface(
+        onClick = onToggle,
+        shape = HandadeulRadii.Chip,
+        color = containerColor,
+        contentColor = contentColor,
+        border = border,
+        tonalElevation = HandadeulElevation.flat,
+        shadowElevation = HandadeulElevation.flat,
+        modifier = modifier.semantics {
+            selected = isWorshipMode
+            role = Role.Switch
+        },
     ) {
-        Surface(
-            shape = HandadeulRadii.Chip,
-            color = containerColor,
-            contentColor = contentColor,
-            border = border,
-            tonalElevation = HandadeulElevation.flat,
-            shadowElevation = HandadeulElevation.flat,
+        Row(
+            modifier = Modifier.padding(
+                horizontal = HandadeulSpacing.sm,
+                vertical = HandadeulSpacing.xs,
+            ),
+            horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.padding(
-                    horizontal = HandadeulSpacing.sm,
-                    vertical = HandadeulSpacing.xs,
-                ),
-                horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    painter = painterResource(Res.drawable.ic_dark_mode),
-                    contentDescription = null,
-                    modifier = Modifier.size(HandadeulSizes.iconInline),
-                    tint = contentColor,
-                )
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = contentColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            Icon(
+                painter = painterResource(Res.drawable.ic_dark_mode),
+                contentDescription = if (isWorshipMode) "예배 모드 켜짐" else "예배 모드 꺼짐",
+                modifier = Modifier.size(HandadeulSizes.iconInline),
+                tint = contentColor,
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

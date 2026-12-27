@@ -5,18 +5,13 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -46,8 +41,9 @@ import com.tsungmn.handadeulbible.ui.components.HandadeulTopBar
 import com.tsungmn.handadeulbible.ui.components.ReadingPlanCard
 import com.tsungmn.handadeulbible.ui.components.RecordingStatus
 import com.tsungmn.handadeulbible.ui.components.SermonRecordingToolbar
-import com.tsungmn.handadeulbible.ui.components.VerseBlock
-import com.tsungmn.handadeulbible.ui.components.WorshipModeToggle
+import com.tsungmn.handadeulbible.ui.screens.bible.BibleActiveSheet
+import com.tsungmn.handadeulbible.ui.screens.bible.BibleScreen
+import com.tsungmn.handadeulbible.ui.screens.bible.BibleViewModel
 import com.tsungmn.handadeulbible.ui.screens.home.HomeScreen
 import com.tsungmn.handadeulbible.ui.screens.home.HomeViewModel
 import com.tsungmn.handadeulbible.ui.theme.HandadeulBorders
@@ -112,6 +108,20 @@ fun HandadeulAppShell(
     val systemDark = isSystemInDarkTheme()
     val effectiveDark = appState.resolveDarkTheme(systemDark)
     val scriptureScale = appState.resolveScriptureScale()
+
+    val repositories = remember { HandadeulContainer.provideRepositories() }
+    val homeViewModel = remember(repositories) {
+        HomeViewModel(
+            contentRepository = repositories.content,
+            userRepository = repositories.user,
+        )
+    }
+    val bibleViewModel = remember(repositories) {
+        BibleViewModel(
+            contentRepository = repositories.content,
+            userRepository = repositories.user,
+        )
+    }
 
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -189,13 +199,6 @@ fun HandadeulAppShell(
                     .padding(innerPadding),
             ) {
                 composable<HandadeulRoute.Home> {
-                    val repositories = remember { HandadeulContainer.provideRepositories() }
-                    val homeViewModel = remember(repositories) {
-                        HomeViewModel(
-                            contentRepository = repositories.content,
-                            userRepository = repositories.user,
-                        )
-                    }
                     val homeUiState by homeViewModel.uiState.collectAsState()
 
                     HomeScreen(
@@ -206,14 +209,24 @@ fun HandadeulAppShell(
                             appState = appState.copy(isWorshipMode = !appState.isWorshipMode)
                         },
                         onOpenSettings = { navController.navigate(HandadeulRoute.Settings) },
-                        onOpenDailyVerse = { navigateToTab(HandadeulTab.BIBLE) },
+                        onOpenDailyVerse = { dailyVerse ->
+                            bibleViewModel.openPassage(
+                                bookId = dailyVerse.bookId,
+                                chapter = dailyVerse.chapter,
+                                targetVerse = dailyVerse.verse,
+                            )
+                            navigateToTab(HandadeulTab.BIBLE)
+                        },
                         onOpenReadingPlan = { navigateToTab(HandadeulTab.BIBLE) },
                         onStartRecording = {
                             appState = appState.copy(isRecordingActive = true)
                             navigateToTab(HandadeulTab.RECORDING)
                         },
                         onOpenRecentSermon = { navigateToTab(HandadeulTab.RECORDING) },
-                        onOpenSearchHistory = { navigateToTab(HandadeulTab.BIBLE) },
+                        onOpenSearchHistory = {
+                            bibleViewModel.openSheet(BibleActiveSheet.QuickJump)
+                            navigateToTab(HandadeulTab.BIBLE)
+                        },
                         onOpenMemos = { navigateToTab(HandadeulTab.BIBLE) },
                         onOpenBookmarks = { navigateToTab(HandadeulTab.BIBLE) },
                         onOpenAppendix = { navController.navigate(HandadeulRoute.Appendix) },
@@ -222,12 +235,34 @@ fun HandadeulAppShell(
                 }
 
                 composable<HandadeulRoute.Bible> {
-                    BibleShellScreen(
+                    val bibleUiState by bibleViewModel.uiState.collectAsState()
+
+                    BibleScreen(
+                        uiState = bibleUiState,
                         isWorshipMode = appState.isWorshipMode,
-                        scriptureScale = scriptureScale,
+                        worshipScriptureScale = scriptureScale,
                         onToggleWorshipMode = {
                             appState = appState.copy(isWorshipMode = !appState.isWorshipMode)
                         },
+                        onOpenPassage = bibleViewModel::openPassage,
+                        onPreviousChapter = bibleViewModel::goToPreviousChapter,
+                        onNextChapter = bibleViewModel::goToNextChapter,
+                        onToggleVerseSelection = bibleViewModel::toggleVerseSelection,
+                        onClearSelection = bibleViewModel::clearSelection,
+                        onToggleBookmarkSelected = bibleViewModel::toggleBookmarkSelected,
+                        onToggleHighlightSelected = bibleViewModel::toggleHighlightSelected,
+                        onSaveMemoForSelected = bibleViewModel::saveMemoForSelected,
+                        onBuildCopyTextForSelected = bibleViewModel::buildCopyTextForSelected,
+                        onIncreaseFontScale = bibleViewModel::increaseFontScale,
+                        onDecreaseFontScale = bibleViewModel::decreaseFontScale,
+                        onTranslationClicked = bibleViewModel::onTranslationClicked,
+                        onQuickJumpQueryChanged = bibleViewModel::onQuickJumpQueryChanged,
+                        onRequestVerseNumbers = bibleViewModel::loadVerseNumbersForQuickJump,
+                        onOpenSheet = bibleViewModel::openSheet,
+                        onDismissSheet = bibleViewModel::dismissSheet,
+                        onSwitchIntroLanguage = bibleViewModel::switchIntroLanguage,
+                        onClearSnackbar = bibleViewModel::clearSnackbar,
+                        onRetry = bibleViewModel::retry,
                     )
                 }
 
@@ -279,56 +314,6 @@ fun HandadeulAppShell(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun BibleShellScreen(
-    isWorshipMode: Boolean,
-    scriptureScale: Float,
-    onToggleWorshipMode: () -> Unit,
-) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        HandadeulTopBar(
-            title = "창세기 1장",
-            actions = {
-                WorshipModeToggle(
-                    isWorshipMode = isWorshipMode,
-                    onToggle = onToggleWorshipMode,
-                )
-            },
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = HandadeulSpacing.screenHorizontal),
-            verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
-        ) {
-            VerseBlock(
-                verseNumber = 1,
-                primaryText = "태초에 하나님이 천지를 창조하시니라",
-                secondaryText = "Эхэнд Бурхан тэнгэр ба газрыг бүтээжээ.",
-                isBookmarked = true,
-                relatedSermonCount = 2,
-                fontScaleMultiplier = scriptureScale,
-            )
-            VerseBlock(
-                verseNumber = 2,
-                primaryText = "땅이 혼돈하고 공허하며 흑암이 깊음 위에 있고 하나님의 영은 수면 위에 운행하시니라",
-                secondaryText = "Газар нь хэлбэржээгүй, хоосон төдийгүй оёоргүй гүний гадаргууд харанхуй бүрхэж байлаа.",
-                isHighlighted = true,
-                fontScaleMultiplier = scriptureScale,
-            )
-            VerseBlock(
-                verseNumber = 10,
-                primaryText = "그들은 조각목으로 궤를 짜되 길이는 두 규빗 반, 너비는 한 규빗 반, 높이는 한 규빗 반이 되게 하고",
-                hasVisualMedia = true,
-                fontScaleMultiplier = scriptureScale,
-                onVisualMediaClick = {},
-            )
-            Spacer(modifier = Modifier.height(HandadeulSpacing.lg))
         }
     }
 }

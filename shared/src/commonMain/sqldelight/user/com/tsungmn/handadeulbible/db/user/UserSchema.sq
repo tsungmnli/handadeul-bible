@@ -214,3 +214,36 @@ FROM sermon_recordings s
 JOIN sermon_passages p ON p.sermon_id = s.id
 WHERE p.book_id = ? AND p.chapter = ?
 ORDER BY s.recorded_at DESC;
+
+selectBookmarksForChapter:
+SELECT verse
+FROM verse_bookmarks
+WHERE book_id = ? AND chapter = ?;
+
+selectHighlightsForChapter:
+SELECT verse
+FROM verse_highlights
+WHERE book_id = ? AND chapter = ?;
+
+upsertHighlight:
+INSERT OR REPLACE INTO verse_highlights(book_id, chapter, verse, color_key, created_at)
+VALUES (?, ?, ?, ?, ?);
+
+deleteHighlight:
+DELETE FROM verse_highlights
+WHERE book_id = ? AND chapter = ? AND verse = ?;
+
+selectMemosForChapter:
+SELECT id, book_id, chapter, verse_start, verse_end, content, created_at, updated_at
+FROM verse_memos
+WHERE book_id = ? AND chapter = ?
+ORDER BY verse_start, updated_at DESC;
+
+deleteMemo:
+DELETE FROM verse_memos
+WHERE id = ?;
+
+countSermonsForChapter:
+SELECT COUNT(DISTINCT sermon_id)
+FROM sermon_passages
+WHERE book_id = ? AND chapter = ?;

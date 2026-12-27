@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -282,18 +281,19 @@ private fun VerseMetaBadge(
     val contentColor = if (emphasize) colorScheme.primary else colorScheme.onSurfaceVariant
     val bgColor = if (emphasize) colorScheme.primaryContainer else HandadeulTheme.colors.surfaceSubtle
 
-    val clickableModifier = if (onClick != null) {
-        Modifier
-            .defaultMinSize(minHeight = HandadeulSizes.minTouchTarget)
-            .clickable(role = Role.Button, onClick = onClick)
+    if (onClick != null) {
+        Surface(
+            onClick = onClick,
+            shape = HandadeulRadii.Chip,
+            color = bgColor,
+            contentColor = contentColor,
+            tonalElevation = HandadeulElevation.flat,
+            shadowElevation = HandadeulElevation.flat,
+            modifier = Modifier.semantics { role = Role.Button },
+        ) {
+            VerseMetaBadgeContent(iconRes = iconRes, label = label, contentColor = contentColor)
+        }
     } else {
-        Modifier
-    }
-
-    Box(
-        modifier = clickableModifier,
-        contentAlignment = Alignment.CenterStart,
-    ) {
         Surface(
             shape = HandadeulRadii.Chip,
             color = bgColor,
@@ -301,27 +301,36 @@ private fun VerseMetaBadge(
             tonalElevation = HandadeulElevation.flat,
             shadowElevation = HandadeulElevation.flat,
         ) {
-            Row(
-                modifier = Modifier.padding(
-                    horizontal = HandadeulSpacing.sm,
-                    vertical = HandadeulSpacing.xxs,
-                ),
-                horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xxs),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    painter = painterResource(iconRes),
-                    contentDescription = null,
-                    modifier = Modifier.size(HandadeulSizes.iconInline),
-                    tint = contentColor,
-                )
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = contentColor,
-                )
-            }
+            VerseMetaBadgeContent(iconRes = iconRes, label = label, contentColor = contentColor)
         }
+    }
+}
+
+@Composable
+private fun VerseMetaBadgeContent(
+    iconRes: DrawableResource,
+    label: String,
+    contentColor: androidx.compose.ui.graphics.Color,
+) {
+    Row(
+        modifier = Modifier.padding(
+            horizontal = HandadeulSpacing.sm,
+            vertical = HandadeulSpacing.xxs,
+        ),
+        horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xxs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            modifier = Modifier.size(HandadeulSizes.iconInline),
+            tint = contentColor,
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = contentColor,
+        )
     }
 }
 

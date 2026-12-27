@@ -4,6 +4,7 @@ import com.tsungmn.handadeulbible.db.user.UserDatabase
 import com.tsungmn.handadeulbible.domain.model.HomeShortcutCounts
 import com.tsungmn.handadeulbible.domain.model.ReadingPlanSummary
 import com.tsungmn.handadeulbible.domain.model.RecentSermonSummary
+import com.tsungmn.handadeulbible.domain.model.VerseMemoItem
 import com.tsungmn.handadeulbible.domain.repository.UserRepository
 
 class SqlDelightUserRepository(
@@ -68,4 +69,67 @@ class SqlDelightUserRepository(
             q.deleteBookmark(bookId.toLong(), chapter.toLong(), verse.toLong())
         }
     }
+
+    override suspend fun getBookmarkedVerses(bookId: Int, chapter: Int): Set<Int> =
+        q.selectBookmarksForChapter(bookId.toLong(), chapter.toLong())
+            .executeAsList()
+            .map { it.toInt() }
+            .toSet()
+
+    override suspend fun getHighlightedVerses(bookId: Int, chapter: Int): Set<Int> =
+        q.selectHighlightsForChapter(bookId.toLong(), chapter.toLong())
+            .executeAsList()
+            .map { it.toInt() }
+            .toSet()
+
+    override suspend fun toggleHighlight(
+        bookId: Int,
+        chapter: Int,
+        verse: Int,
+        enabled: Boolean,
+        timestampMs: Long,
+    ) {
+        if (enabled) {
+            q.upsertHighlight(bookId.toLong(), chapter.toLong(), verse.toLong(), "default", timestampMs)
+        } else {
+            q.deleteHighlight(bookId.toLong(), chapter.toLong(), verse.toLong())
+        }
+    }
+
+    override suspend fun getChapterMemos(bookId: Int, chapter: Int): List<VerseMemoItem> =
+        q.selectMemosForChapter(bookId.toLong(), chapter.toLong()).executeAsList().map { row ->
+            VerseMemoItem(
+                id = row.id,
+                bookId = row.book_id.toInt(),
+                chapter = row.chapter.toInt(),
+                verseStart = row.verse_start.toInt(),
+                verseEnd = row.verse_end.toInt(),
+                content = row.content,
+                updatedAt = row.updated_at,
+            )
+        }
+
+    override suspend fun saveMemo(
+        id: String,
+        bookId: Int,
+        chapter: Int,
+        verseStart: Int,
+        verseEnd: Int,
+        content: String,
+        timestampMs: Long,
+    ) {
+        q.upsertMemo(
+            id = id,
+            book_id = bookId.toLong(),
+            chapter = chapter.toLong(),
+            verse_start = verseStart.toLong(),
+            verse_end = verseEnd.toLong(),
+            content = content,
+            created_at = timestampMs,
+            updated_at = timestampMs,
+        )
+    }
+
+    override suspend fun getRelatedSermonCount(bookId: Int, chapter: Int): Int =
+        q.countSermonsForChapter(bookId.toLong(), chapter.toLong()).executeAsOne().toInt()
 }

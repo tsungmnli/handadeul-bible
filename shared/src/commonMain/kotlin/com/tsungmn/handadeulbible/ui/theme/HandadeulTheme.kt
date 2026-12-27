@@ -279,6 +279,7 @@ object HandadeulSizes {
     val homeSectionGap: Dp = 25.dp
     val homeCompactPillHeight: Dp = 34.dp
     val homeShortcutItemWidth: Dp = 64.dp
+    val chapterGridCellSize: Dp = 48.dp
 }
 
 object HandadeulRadii {

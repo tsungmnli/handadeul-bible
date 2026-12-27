@@ -138,5 +138,34 @@ class DualDatabaseTest {
         val counts = repo.getHomeShortcutCounts()
         assertEquals(1, counts.bookmarkCount)
         assertEquals(1, counts.memoCount)
+
+        repo.toggleHighlight(1, 1, 2, enabled = true, timestampMs = 600L)
+        assertEquals(setOf(2), repo.getHighlightedVerses(1, 1))
+        assertEquals(setOf(1), repo.getBookmarkedVerses(1, 1))
+        assertEquals(1, repo.getChapterMemos(1, 1).size)
+    }
+
+    @Test
+    fun searchAndBookIntroductionWorkAcrossLanguages() = runBlocking {
+        val db = createContentDb()
+        SampleContentSeeder.seedIfNeeded(db)
+        val repo = SqlDelightContentRepository(db)
+
+        val koSearch = repo.searchVerses("ko_krv", "규빗")
+        assertEquals(1, koSearch.size)
+        assertEquals(2, koSearch.first().bookId)
+        assertEquals(25, koSearch.first().chapter)
+
+        val enSearch = repo.searchVerses("en_web", "light")
+        assertTrue(enSearch.isNotEmpty())
+
+        val koIntro = repo.getBookIntroduction(21, "ko")
+        assertNotNull(koIntro)
+        assertEquals("전도서 이해하기", koIntro.title)
+        assertEquals(1, koIntro.sections.size)
+
+        val mnIntro = repo.getBookIntroduction(21, "mn")
+        assertNotNull(mnIntro)
+        assertEquals("Номлогчийн үгсийг ойлгох", mnIntro.title)
     }
 }

@@ -96,3 +96,28 @@ data class MorphemePart(
     val reading: String?,
     val meaning: String,
 )
+
+@Immutable
+data class BookIntroSection(
+    val heading: String,
+    val paragraphs: List<String>,
+)
+
+@Immutable
+data class BookIntroduction(
+    val bookId: Int,
+    val languageCode: String,
+    val title: String,
+    val sections: List<BookIntroSection>,
+)
+
+@Immutable
+data class VerseMemoItem(
+    val id: String,
+    val bookId: Int,
+    val chapter: Int,
+    val verseStart: Int,
+    val verseEnd: Int,
+    val content: String,
+    val updatedAt: Long,
+)

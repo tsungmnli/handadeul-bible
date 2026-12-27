@@ -1,14 +1,11 @@
 package com.tsungmn.handadeulbible.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -74,53 +71,45 @@ fun ClipChip(
         null
     }
 
-    Box(
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = HandadeulRadii.Chip,
+        color = containerColor,
+        contentColor = contentColor,
+        border = border,
+        tonalElevation = HandadeulElevation.flat,
+        shadowElevation = HandadeulElevation.flat,
         modifier = modifier
             .wrapContentWidth()
-            .defaultMinSize(minHeight = HandadeulSizes.minTouchTarget)
-            .clickable(
-                enabled = enabled,
-                role = Role.Checkbox,
-                onClick = onClick,
-            )
             .semantics {
                 this.selected = selected
                 this.role = Role.Checkbox
             },
-        contentAlignment = Alignment.Center,
     ) {
-        Surface(
-            shape = HandadeulRadii.Chip,
-            color = containerColor,
-            contentColor = contentColor,
-            border = border,
-            tonalElevation = HandadeulElevation.flat,
-            shadowElevation = HandadeulElevation.flat,
+        Row(
+            modifier = Modifier.padding(
+                horizontal = HandadeulSpacing.md,
+                vertical = HandadeulSpacing.xs,
+            ),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.padding(
-                    horizontal = HandadeulSpacing.md,
-                    vertical = HandadeulSpacing.xs,
-                ),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (leadingIcon != null) {
-                    Icon(
-                        painter = painterResource(leadingIcon),
-                        contentDescription = null,
-                        modifier = Modifier.size(HandadeulSizes.iconInline),
-                        tint = contentColor,
-                    )
-                    Spacer(modifier = Modifier.width(HandadeulSpacing.xs))
-                }
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = contentColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            if (leadingIcon != null) {
+                Icon(
+                    painter = painterResource(leadingIcon),
+                    contentDescription = null,
+                    modifier = Modifier.size(HandadeulSizes.iconInline),
+                    tint = contentColor,
                 )
+                Spacer(modifier = Modifier.width(HandadeulSpacing.xs))
             }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyLarge,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

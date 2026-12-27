@@ -2,6 +2,8 @@ package com.tsungmn.handadeulbible.data.repository
 
 import com.tsungmn.handadeulbible.db.content.ContentDatabase
 import com.tsungmn.handadeulbible.domain.model.BibleBookInfo
+import com.tsungmn.handadeulbible.domain.model.BookIntroSection
+import com.tsungmn.handadeulbible.domain.model.BookIntroduction
 import com.tsungmn.handadeulbible.domain.model.DailyVerse
 import com.tsungmn.handadeulbible.domain.model.DictionaryEntryDetail
 import com.tsungmn.handadeulbible.domain.model.LanguageInfo
@@ -10,6 +12,8 @@ import com.tsungmn.handadeulbible.domain.model.ParallelVerse
 import com.tsungmn.handadeulbible.domain.model.TranslationInfo
 import com.tsungmn.handadeulbible.domain.model.VisualMediaAttachment
 import com.tsungmn.handadeulbible.domain.repository.ContentRepository
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 class SqlDelightContentRepository(
     private val database: ContentDatabase,
@@ -165,4 +169,77 @@ class SqlDelightContentRepository(
             morphemes = morphemes,
         )
     }
+
+    override suspend fun searchVerses(
+        translationId: String,
+        query: String,
+    ): List<DailyVerse> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        return q.searchVersesByText(
+            translation_id = translationId,
+            value_ = trimmed,
+        ).executeAsList().map { row ->
+            DailyVerse(
+                translationId = row.translation_id,
+                languageCode = row.language_code,
+                bookId = row.book_id.toInt(),
+                bookName = row.full_name,
+                shortBookName = row.short_name,
+                chapter = row.chapter.toInt(),
+                verse = row.verse.toInt(),
+                text = row.text,
+            )
+        }
+    }
+
+    override suspend fun getAvailableChapters(
+        translationId: String,
+        bookId: Int,
+    ): List<Int> = q.selectAvailableChaptersForBook(
+        translation_id = translationId,
+        book_id = bookId.toLong(),
+    ).executeAsList().map { it.toInt() }
+
+    override suspend fun getVerseNumbers(
+        translationId: String,
+        bookId: Int,
+        chapter: Int,
+    ): List<Int> = q.selectVerseNumbersForChapter(
+        translation_id = translationId,
+        book_id = bookId.toLong(),
+        chapter = chapter.toLong(),
+    ).executeAsList().map { it.toInt() }
+
+    override suspend fun getBookIntroduction(
+        bookId: Int,
+        languageCode: String,
+    ): BookIntroduction? {
+        val row = q.selectBookIntroduction(
+            book_id = bookId.toLong(),
+            language_code = languageCode,
+        ).executeAsOneOrNull() ?: return null
+
+        val sections = runCatching {
+            json.decodeFromString<List<RawIntroSection>>(row.sections_json)
+                .map { BookIntroSection(heading = it.heading, paragraphs = it.paragraphs) }
+        }.getOrDefault(emptyList())
+
+        return BookIntroduction(
+            bookId = row.book_id.toInt(),
+            languageCode = row.language_code,
+            title = row.title,
+            sections = sections,
+        )
+    }
+
+    private companion object {
+        val json = Json { ignoreUnknownKeys = true }
+    }
 }
+
+@Serializable
+private data class RawIntroSection(
+    val heading: String,
+    val paragraphs: List<String> = emptyList(),
+)
