@@ -37,8 +37,14 @@ class DualDatabaseTest {
 
         val translations = repo.getTranslations()
         assertEquals(4, translations.size)
-        assertEquals(5, repo.getLocalizedBooks("ko").size)
-        assertEquals(5, repo.getLocalizedBooks("mn").size)
+        val koBooks = repo.getLocalizedBooks("ko")
+        assertEquals(66, koBooks.size)
+        assertEquals(39, koBooks.count { it.testament == "OT" })
+        assertEquals(27, koBooks.count { it.testament == "NT" })
+        assertEquals(150, koBooks.first { it.bookId == 19 }.chapterCount)
+        assertEquals(66, repo.getLocalizedBooks("mn").size)
+        assertEquals(66, repo.getLocalizedBooks("en").size)
+        assertEquals(66, repo.getLocalizedBooks("zh-Hans").size)
         assertEquals("Эхлэл", repo.getLocalizedBooks("mn").first().fullName)
     }
 

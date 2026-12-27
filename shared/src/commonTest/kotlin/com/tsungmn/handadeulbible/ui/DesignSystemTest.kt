@@ -137,5 +137,8 @@ class DesignSystemTest {
         }
         assertNull(HandadeulRoute.Appendix.toTabOrNull())
         assertNull(HandadeulRoute.Settings.toTabOrNull())
+        assertNull(HandadeulRoute.BibleSearch.toTabOrNull())
+        assertNull(HandadeulRoute.BibleTranslations.toTabOrNull())
+        assertNull(HandadeulRoute.BibleBookIntro.toTabOrNull())
     }
 }

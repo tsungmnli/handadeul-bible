@@ -42,7 +42,11 @@ import com.tsungmn.handadeulbible.ui.components.ReadingPlanCard
 import com.tsungmn.handadeulbible.ui.components.RecordingStatus
 import com.tsungmn.handadeulbible.ui.components.SermonRecordingToolbar
 import com.tsungmn.handadeulbible.ui.screens.bible.BibleActiveSheet
+import com.tsungmn.handadeulbible.ui.screens.bible.BibleBookIntroScreen
 import com.tsungmn.handadeulbible.ui.screens.bible.BibleScreen
+import com.tsungmn.handadeulbible.ui.screens.bible.BibleSearchScreen
+import com.tsungmn.handadeulbible.ui.screens.bible.BibleTranslationScreen
+import com.tsungmn.handadeulbible.ui.screens.bible.BibleUiState
 import com.tsungmn.handadeulbible.ui.screens.bible.BibleViewModel
 import com.tsungmn.handadeulbible.ui.screens.home.HomeScreen
 import com.tsungmn.handadeulbible.ui.screens.home.HomeViewModel
@@ -66,6 +70,15 @@ sealed interface HandadeulRoute {
 
     @Serializable
     data object Bible : HandadeulRoute
+
+    @Serializable
+    data object BibleSearch : HandadeulRoute
+
+    @Serializable
+    data object BibleTranslations : HandadeulRoute
+
+    @Serializable
+    data object BibleBookIntro : HandadeulRoute
 
     @Serializable
     data object Recording : HandadeulRoute
@@ -92,7 +105,12 @@ fun HandadeulRoute.toTabOrNull(): HandadeulTab? = when (this) {
     HandadeulRoute.Bible -> HandadeulTab.BIBLE
     HandadeulRoute.Recording -> HandadeulTab.RECORDING
     HandadeulRoute.Hymn -> HandadeulTab.HYMN
-    HandadeulRoute.Appendix, HandadeulRoute.Settings -> null
+    HandadeulRoute.Appendix,
+    HandadeulRoute.Settings,
+    HandadeulRoute.BibleSearch,
+    HandadeulRoute.BibleTranslations,
+    HandadeulRoute.BibleBookIntro,
+    -> null
 }
 
 /**
@@ -224,8 +242,8 @@ fun HandadeulAppShell(
                         },
                         onOpenRecentSermon = { navigateToTab(HandadeulTab.RECORDING) },
                         onOpenSearchHistory = {
-                            bibleViewModel.openSheet(BibleActiveSheet.QuickJump)
-                            navigateToTab(HandadeulTab.BIBLE)
+                            bibleViewModel.onQuickJumpQueryChanged("")
+                            navController.navigate(HandadeulRoute.BibleSearch)
                         },
                         onOpenMemos = { navigateToTab(HandadeulTab.BIBLE) },
                         onOpenBookmarks = { navigateToTab(HandadeulTab.BIBLE) },
@@ -255,15 +273,88 @@ fun HandadeulAppShell(
                         onBuildCopyTextForSelected = bibleViewModel::buildCopyTextForSelected,
                         onIncreaseFontScale = bibleViewModel::increaseFontScale,
                         onDecreaseFontScale = bibleViewModel::decreaseFontScale,
-                        onTranslationClicked = bibleViewModel::onTranslationClicked,
-                        onQuickJumpQueryChanged = bibleViewModel::onQuickJumpQueryChanged,
-                        onRequestVerseNumbers = bibleViewModel::loadVerseNumbersForQuickJump,
+                        onOpenSearchPage = {
+                            bibleViewModel.onQuickJumpQueryChanged("")
+                            navController.navigate(HandadeulRoute.BibleSearch)
+                        },
+                        onOpenTranslationsPage = {
+                            navController.navigate(HandadeulRoute.BibleTranslations)
+                        },
+                        onOpenBookIntroPage = {
+                            navController.navigate(HandadeulRoute.BibleBookIntro)
+                        },
                         onOpenSheet = bibleViewModel::openSheet,
                         onDismissSheet = bibleViewModel::dismissSheet,
-                        onSwitchIntroLanguage = bibleViewModel::switchIntroLanguage,
                         onClearSnackbar = bibleViewModel::clearSnackbar,
                         onRetry = bibleViewModel::retry,
                     )
+                }
+
+                composable<HandadeulRoute.BibleSearch> {
+                    val bibleUiState by bibleViewModel.uiState.collectAsState()
+                    val success = (bibleUiState as? BibleUiState.Success)?.content
+                    if (success != null) {
+                        BibleSearchScreen(
+                            currentBook = success.currentBook,
+                            currentChapter = success.chapter,
+                            books = success.availableBooks,
+                            query = success.quickJumpQuery,
+                            quickJumpMatch = success.quickJumpMatch,
+                            searchResults = success.searchResults,
+                            verseNumbersPreview = success.quickJumpVersesPreview,
+                            onQueryChange = bibleViewModel::onQuickJumpQueryChanged,
+                            onRequestVerseNumbers = bibleViewModel::loadVerseNumbersForQuickJump,
+                            onSelectPassage = { bookId, chapter, verse ->
+                                bibleViewModel.openPassage(bookId, chapter, verse)
+                                navController.popBackStack()
+                                navigateToTab(HandadeulTab.BIBLE)
+                            },
+                            onNavigateBack = { navController.popBackStack() },
+                        )
+                    } else {
+                        HandadeulTopBar(
+                            title = "성경 검색",
+                            onNavigateBack = { navController.popBackStack() },
+                        )
+                    }
+                }
+
+                composable<HandadeulRoute.BibleTranslations> {
+                    val bibleUiState by bibleViewModel.uiState.collectAsState()
+                    val success = (bibleUiState as? BibleUiState.Success)?.content
+                    if (success != null) {
+                        BibleTranslationScreen(
+                            translations = success.availableTranslations,
+                            primaryId = success.primaryTranslation.id,
+                            secondaryId = success.secondaryTranslation?.id,
+                            onClickTranslation = bibleViewModel::onTranslationClicked,
+                            onNavigateBack = { navController.popBackStack() },
+                        )
+                    } else {
+                        HandadeulTopBar(
+                            title = "성경 역본 선택",
+                            onNavigateBack = { navController.popBackStack() },
+                        )
+                    }
+                }
+
+                composable<HandadeulRoute.BibleBookIntro> {
+                    val bibleUiState by bibleViewModel.uiState.collectAsState()
+                    val success = (bibleUiState as? BibleUiState.Success)?.content
+                    if (success != null) {
+                        BibleBookIntroScreen(
+                            bookName = success.currentBook.fullName,
+                            introduction = success.bookIntroduction,
+                            selectedLanguageCode = success.introLanguageCode,
+                            onSwitchLanguage = bibleViewModel::switchIntroLanguage,
+                            onNavigateBack = { navController.popBackStack() },
+                        )
+                    } else {
+                        HandadeulTopBar(
+                            title = "성경 이해하기",
+                            onNavigateBack = { navController.popBackStack() },
+                        )
+                    }
                 }
 
                 composable<HandadeulRoute.Recording> {

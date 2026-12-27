@@ -175,6 +175,37 @@ class BibleViewModel(
         updateContent { it.copy(userFontScale = currentFontScale) }
     }
 
+    fun selectPrimaryTranslation(translationId: String) {
+        val state = (_uiState.value as? BibleUiState.Success)?.content ?: return
+        if (translationId == currentPrimaryId) return
+        if (translationId == currentSecondaryId) {
+            val prevPrimary = currentPrimaryId
+            currentPrimaryId = translationId
+            currentSecondaryId = prevPrimary
+        } else {
+            currentPrimaryId = translationId
+        }
+        openPassage(state.currentBook.bookId, state.chapter, state.highlightedVerseNumber)
+    }
+
+    fun selectSecondaryTranslation(translationId: String?) {
+        val state = (_uiState.value as? BibleUiState.Success)?.content ?: return
+        when {
+            translationId == null || translationId == currentSecondaryId -> currentSecondaryId = null
+            translationId == currentPrimaryId -> return
+            else -> currentSecondaryId = translationId
+        }
+        openPassage(state.currentBook.bookId, state.chapter, state.highlightedVerseNumber)
+    }
+
+    fun swapTranslations() {
+        val state = (_uiState.value as? BibleUiState.Success)?.content ?: return
+        val sec = currentSecondaryId ?: return
+        currentSecondaryId = currentPrimaryId
+        currentPrimaryId = sec
+        openPassage(state.currentBook.bookId, state.chapter, state.highlightedVerseNumber)
+    }
+
     fun onTranslationClicked(translationId: String) {
         val state = (_uiState.value as? BibleUiState.Success)?.content ?: return
         when (translationId) {

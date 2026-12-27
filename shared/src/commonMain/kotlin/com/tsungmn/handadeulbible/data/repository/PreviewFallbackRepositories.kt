@@ -23,19 +23,32 @@ class PreviewContentRepository : ContentRepository {
     override suspend fun getLanguages(): List<LanguageInfo> = listOf(
         LanguageInfo("ko", "한국어", "HANGUL", "CHOSEONG", false, "noto_serif_kr"),
         LanguageInfo("mn", "Монгол хэл", "CYRILLIC", "ALPHABET", false, "noto_serif"),
+        LanguageInfo("en", "English", "LATIN", "ALPHABET", false, "noto_serif"),
+        LanguageInfo("zh-Hans", "简体中文", "HAN", "PINYIN", false, "noto_serif_sc"),
     )
 
     override suspend fun getTranslations(languageCode: String?): List<TranslationInfo> = listOf(
         TranslationInfo("ko_krv", "ko", "개역개정", "개역", true, 1),
-        TranslationInfo("mn_mbs", "mn", "Ариун Библи", "MBS", true, 1),
-    )
+        TranslationInfo("ko_krv_old", "ko", "개역한글", "한글", true, 1),
+        TranslationInfo("ko_rnksv", "ko", "새번역", "새번", true, 1),
+        TranslationInfo("mn_mbs", "mn", "Ариун Библи (MBS)", "MBS", true, 1),
+        TranslationInfo("mn_2004", "mn", "Ариун Библи (2004)", "2004", true, 1),
+        TranslationInfo("en_web", "en", "World English Bible", "WEB", true, 1),
+        TranslationInfo("en_kjv", "en", "King James Version", "KJV", true, 1),
+        TranslationInfo("zh_cuv_s", "zh-Hans", "和合本 (简体)", "CUV", true, 1),
+    ).let { all ->
+        if (languageCode == null) all else all.filter { it.languageCode == languageCode }
+    }
 
-    override suspend fun getLocalizedBooks(languageCode: String): List<BibleBookInfo> = listOf(
-        BibleBookInfo(1, "OT", 50, languageCode, "창세기", "창", "ㅊ"),
-        BibleBookInfo(2, "OT", 40, languageCode, "출애굽기", "출", "ㅊ"),
-        BibleBookInfo(20, "OT", 31, languageCode, "잠언", "잠", "ㅈ"),
-        BibleBookInfo(21, "OT", 12, languageCode, "전도서", "전", "ㅈ"),
-    )
+    override suspend fun getLocalizedBooks(languageCode: String): List<BibleBookInfo> =
+        com.tsungmn.handadeulbible.core.database.CanonicalBibleCatalog.books.map { b ->
+            when (languageCode) {
+                "mn" -> BibleBookInfo(b.id, b.testament, b.chapters, languageCode, b.mnFull, b.mnShort, b.mnSort)
+                "en" -> BibleBookInfo(b.id, b.testament, b.chapters, languageCode, b.enFull, b.enShort, b.enSort)
+                "zh-Hans" -> BibleBookInfo(b.id, b.testament, b.chapters, languageCode, b.zhFull, b.zhShort, b.zhSort)
+                else -> BibleBookInfo(b.id, b.testament, b.chapters, languageCode, b.koFull, b.koShort, b.koSort)
+            }
+        }
 
     override suspend fun getVerse(
         translationId: String,

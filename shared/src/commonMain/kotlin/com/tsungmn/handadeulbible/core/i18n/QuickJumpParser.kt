@@ -64,3 +64,50 @@ object QuickJumpParser {
         }
     }
 }
+
+/**
+ * 한국어 초성 검색 및 다국어 책 이름 매칭 유틸리티
+ * 예: "ㅊㅅㄱ" -> 창세기, "ㄷㅅ" -> 데살로니가전서/후서, "ㅈㄷㅅ" -> 전도서, "gen" -> Genesis
+ */
+object KoreanChoseongMatcher {
+    private const val HANGUL_BASE = 0xAC00
+    private const val HANGUL_END = 0xD7A3
+    private const val JUNG_JONG_COUNT = 21 * 28
+
+    private val CHOSEONG_LIST = charArrayOf(
+        'ㄱ', 'ㄲ', 'ㄴ', 'ㄷ', 'ㄸ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅃ', 'ㅅ',
+        'ㅆ', 'ㅇ', 'ㅈ', 'ㅉ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ',
+    )
+
+    private val CHOSEONG_SET = CHOSEONG_LIST.toSet()
+
+    fun extractChoseong(text: String): String = buildString(text.length) {
+        for (ch in text) {
+            val code = ch.code
+            if (code in HANGUL_BASE..HANGUL_END) {
+                val index = (code - HANGUL_BASE) / JUNG_JONG_COUNT
+                append(CHOSEONG_LIST[index])
+            } else if (ch in CHOSEONG_SET) {
+                append(ch)
+            }
+        }
+    }
+
+    fun isChoseongOnly(query: String): Boolean {
+        val trimmed = query.trim()
+        return trimmed.isNotEmpty() && trimmed.all { it in CHOSEONG_SET }
+    }
+
+    fun matchesBook(book: BibleBookInfo, rawQuery: String): Boolean {
+        val query = rawQuery.trim()
+        if (query.isEmpty()) return true
+        val lower = query.lowercase()
+
+        if (isChoseongOnly(query)) {
+            return extractChoseong(book.fullName).startsWith(query) ||
+                extractChoseong(book.shortName).startsWith(query)
+        }
+        return book.fullName.lowercase().contains(lower) ||
+            book.shortName.lowercase().contains(lower)
+    }
+}

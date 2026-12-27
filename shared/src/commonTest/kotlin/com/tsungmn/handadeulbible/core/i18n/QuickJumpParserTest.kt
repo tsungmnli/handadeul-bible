@@ -70,4 +70,20 @@ class QuickJumpParserTest {
         assertNull(QuickJumpParser.parse("창 1:0", sampleBooks))
         assertNull(QuickJumpParser.parse("없는책 1:1", sampleBooks))
     }
+
+    @Test
+    fun matchesKoreanChoseongAndMultiLanguageNames() {
+        val books = listOf(
+            BibleBookInfo(1, "OT", 50, "ko", "창세기", "창", "ㅊ"),
+            BibleBookInfo(21, "OT", 12, "ko", "전도서", "전", "ㅈ"),
+            BibleBookInfo(52, "NT", 5, "ko", "데살로니가전서", "살전", "ㄷ"),
+            BibleBookInfo(53, "NT", 3, "ko", "데살로니가후서", "살후", "ㄷ"),
+            BibleBookInfo(1, "OT", 50, "en", "Genesis", "Gen", "G"),
+        )
+        assertEquals("ㅊㅅㄱ", KoreanChoseongMatcher.extractChoseong("창세기"))
+        assertEquals(listOf(1), books.filter { KoreanChoseongMatcher.matchesBook(it, "ㅊㅅㄱ") }.map { it.bookId })
+        assertEquals(listOf(52, 53), books.filter { KoreanChoseongMatcher.matchesBook(it, "ㄷㅅ") }.map { it.bookId })
+        assertEquals(listOf(21), books.filter { KoreanChoseongMatcher.matchesBook(it, "ㅈㄷㅅ") }.map { it.bookId })
+        assertEquals(listOf(1), books.filter { it.languageCode == "en" && KoreanChoseongMatcher.matchesBook(it, "gen") }.map { it.bookId })
+    }
 }

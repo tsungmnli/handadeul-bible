@@ -9,7 +9,7 @@ import com.tsungmn.handadeulbible.db.content.ContentDatabase
  */
 object SampleContentSeeder {
     const val META_SEED_VERSION = "seed_version"
-    const val CURRENT_SEED_VERSION = "1"
+    const val CURRENT_SEED_VERSION = "3"
 
     fun seedIfNeeded(database: ContentDatabase) {
         val queries = database.contentSchemaQueries
@@ -39,66 +39,71 @@ object SampleContentSeeder {
 
     private fun seedTranslations(database: ContentDatabase) {
         val q = database.contentSchemaQueries
+        // 한국어 (Korean)
         q.upsertTranslation("ko_krv", "ko", "개역개정", "개역", "Sample seed", 1L, 1L, null)
-        q.upsertTranslation("mn_mbs", "mn", "Ариун Библи", "MBS", "Sample seed", 1L, 1L, null)
+        q.upsertTranslation("ko_krv_old", "ko", "개역한글", "한글", "Public Domain", 1L, 1L, null)
+        q.upsertTranslation("ko_rnksv", "ko", "새번역", "새번", "Sample seed", 1L, 1L, null)
+        // 몽골어 (Mongolian)
+        q.upsertTranslation("mn_mbs", "mn", "Ариун Библи (MBS)", "MBS", "Sample seed", 1L, 1L, null)
+        q.upsertTranslation("mn_2004", "mn", "Ариун Библи (2004)", "2004", "Sample seed", 1L, 1L, null)
+        // 영어 (English)
         q.upsertTranslation("en_web", "en", "World English Bible", "WEB", "Public Domain", 1L, 1L, null)
-        q.upsertTranslation("zh_cuv_s", "zh-Hans", "和合本 (简体)", "CUV", "Public Domain", 0L, 1L, null)
+        q.upsertTranslation("en_kjv", "en", "King James Version", "KJV", "Public Domain", 1L, 1L, null)
+        q.upsertTranslation("en_asv", "en", "American Standard Version", "ASV", "Public Domain", 0L, 1L, null)
+        // 중국어 간체 (Chinese Simplified)
+        q.upsertTranslation("zh_cuv_s", "zh-Hans", "和合本 (简体)", "CUV", "Public Domain", 1L, 1L, null)
+        q.upsertTranslation("zh_cuv_p", "zh-Hans", "和合本 (拼音)", "CUV-P", "Public Domain", 0L, 1L, null)
     }
 
     private fun seedBooksAndNames(database: ContentDatabase) {
         val q = database.contentSchemaQueries
-        // Canonical books
-        q.upsertBook(1L, "OT", 50L)   // Genesis
-        q.upsertBook(2L, "OT", 40L)   // Exodus
-        q.upsertBook(20L, "OT", 31L)  // Proverbs
-        q.upsertBook(21L, "OT", 12L)  // Ecclesiastes
-        q.upsertBook(43L, "NT", 21L)  // John
-
-        // Korean
-        q.upsertBookName(1L, "ko", "창세기", "창", "ㅊ")
-        q.upsertBookName(2L, "ko", "출애굽기", "출", "ㅊ")
-        q.upsertBookName(20L, "ko", "잠언", "잠", "ㅈ")
-        q.upsertBookName(21L, "ko", "전도서", "전", "ㅈ")
-        q.upsertBookName(43L, "ko", "요한복음", "요", "ㅇ")
-
-        // Mongolian
-        q.upsertBookName(1L, "mn", "Эхлэл", "Эх", "Э")
-        q.upsertBookName(2L, "mn", "Гэтлэл", "Гэт", "Г")
-        q.upsertBookName(20L, "mn", "Сургаалт үгс", "Сур", "С")
-        q.upsertBookName(21L, "mn", "Номлогчийн үгс", "Ном", "Н")
-        q.upsertBookName(43L, "mn", "Иохан", "Иох", "И")
-
-        // English
-        q.upsertBookName(1L, "en", "Genesis", "Gen", "G")
-        q.upsertBookName(2L, "en", "Exodus", "Exod", "E")
-        q.upsertBookName(20L, "en", "Proverbs", "Prov", "P")
-        q.upsertBookName(21L, "en", "Ecclesiastes", "Eccl", "E")
-        q.upsertBookName(43L, "en", "John", "John", "J")
-
-        // Chinese (Simplified)
-        q.upsertBookName(1L, "zh-Hans", "创世记", "创", "C")
-        q.upsertBookName(2L, "zh-Hans", "出埃及记", "出", "C")
-        q.upsertBookName(20L, "zh-Hans", "箴言", "箴", "Z")
-        q.upsertBookName(21L, "zh-Hans", "传道书", "传", "C")
-        q.upsertBookName(43L, "zh-Hans", "约翰福音", "约", "Y")
+        CanonicalBibleCatalog.books.forEach { b ->
+            val id = b.id.toLong()
+            q.upsertBook(id, b.testament, b.chapters.toLong())
+            q.upsertBookName(id, "ko", b.koFull, b.koShort, b.koSort)
+            q.upsertBookName(id, "mn", b.mnFull, b.mnShort, b.mnSort)
+            q.upsertBookName(id, "en", b.enFull, b.enShort, b.enSort)
+            q.upsertBookName(id, "zh-Hans", b.zhFull, b.zhShort, b.zhSort)
+        }
     }
 
     private fun seedVerses(database: ContentDatabase) {
         val q = database.contentSchemaQueries
 
-        // Genesis 1:1-5 (Korean)
+        // Genesis 1:1-5 (Korean - 개역개정)
         q.upsertVerse("ko_krv", 1L, 1L, 1L, "태초에 하나님이 천지를 창조하시니라")
         q.upsertVerse("ko_krv", 1L, 1L, 2L, "땅이 혼돈하고 공허하며 흑암이 깊음 위에 있고 하나님의 영은 수면 위에 운행하시니라")
         q.upsertVerse("ko_krv", 1L, 1L, 3L, "하나님이 이르시되 빛이 있으라 하시니 빛이 있었고")
         q.upsertVerse("ko_krv", 1L, 1L, 4L, "빛이 하나님이 보시기에 좋았더라 하나님이 빛과 어둠을 나누사")
         q.upsertVerse("ko_krv", 1L, 1L, 5L, "하나님이 빛을 낮이라 부르시고 어둠을 밤이라 부르시니라 저녁이 되고 아침이 되니 이는 첫째 날이니라")
 
-        // Genesis 1:1-5 (Mongolian)
+        // Genesis 1:1-5 (Korean - 개역한글)
+        q.upsertVerse("ko_krv_old", 1L, 1L, 1L, "태초에 하나님이 천지를 창조하시니라")
+        q.upsertVerse("ko_krv_old", 1L, 1L, 2L, "땅이 혼돈하고 공허하며 흑암이 깊음 위에 있고 하나님의 신은 수면에 운행하시니라")
+        q.upsertVerse("ko_krv_old", 1L, 1L, 3L, "하나님이 가라사대 빛이 있으라 하시매 빛이 있었고")
+        q.upsertVerse("ko_krv_old", 1L, 1L, 4L, "그 빛이 하나님의 보시기에 좋았더라 하나님이 빛과 어두움을 나누사")
+        q.upsertVerse("ko_krv_old", 1L, 1L, 5L, "빛을 낮이라 칭하시고 어두움을 밤이라 칭하시니라 저녁이 되며 아침이 되니 이는 첫째 날이니라")
+
+        // Genesis 1:1-5 (Korean - 새번역)
+        q.upsertVerse("ko_rnksv", 1L, 1L, 1L, "태초에 하나님이 천지를 창조하셨다.")
+        q.upsertVerse("ko_rnksv", 1L, 1L, 2L, "땅이 혼돈하고 공허하며, 어둠이 깊음 위에 있고, 하나님의 영은 물 위에 움직이고 계셨다.")
+        q.upsertVerse("ko_rnksv", 1L, 1L, 3L, "하나님이 말씀하시기를 \"빛이 생겨라\" 하시니, 빛이 생겼다.")
+        q.upsertVerse("ko_rnksv", 1L, 1L, 4L, "그 빛이 하나님 보시기에 좋았다. 하나님이 빛과 어둠을 나누셔서,")
+        q.upsertVerse("ko_rnksv", 1L, 1L, 5L, "빛을 낮이라고 하시고, 어둠을 밤이라고 하셨다. 저녁이 되고 아침이 되니, 하루가 지났다.")
+
+        // Genesis 1:1-5 (Mongolian - MBS)
         q.upsertVerse("mn_mbs", 1L, 1L, 1L, "Эхэнд Бурхан тэнгэр ба газрыг бүтээжээ.")
         q.upsertVerse("mn_mbs", 1L, 1L, 2L, "Газар нь хэлбэржээгүй, хоосон төдийгүй оёоргүй гүний гадаргууд харанхуй бүрхэж, Бурханы Сүнс усны мандал дээгүүр элин хальж байлаа.")
         q.upsertVerse("mn_mbs", 1L, 1L, 3L, "Тэгэхэд Бурхан —Гэрэл бий болтугай! гэж айлдсанд гэрэл бий болов.")
         q.upsertVerse("mn_mbs", 1L, 1L, 4L, "Гэрэл сайн болсныг Бурхан харж, Бурхан гэрлийг харанхуйгаас салгажээ.")
         q.upsertVerse("mn_mbs", 1L, 1L, 5L, "Бурхан гэрлийг өдөр гэж нэрлээд, харанхуйг шөнө гэж нэрлэлээ. Үдэш болоод, өглөө болсон нь анхны өдөр.")
+
+        // Genesis 1:1-5 (Mongolian - 2004)
+        q.upsertVerse("mn_2004", 1L, 1L, 1L, "Эхэнд Бурхан тэнгэр газрыг бүтээсэн.")
+        q.upsertVerse("mn_2004", 1L, 1L, 2L, "Газар нь дүрсгүй, хоосон байсан бөгөөд гүний мандал дээгүүр харанхуй бүрхэн, Бурханы Сүнс усны дээгүүр хөвж байлаа.")
+        q.upsertVerse("mn_2004", 1L, 1L, 3L, "Бурхан: \"Гэрэл бий болтугай\" гэхэд гэрэл бий боллоо.")
+        q.upsertVerse("mn_2004", 1L, 1L, 4L, "Гэрэл сайхан болсныг Бурхан үзэж, гэрлийг харанхуйгаас тусгаарлалаа.")
+        q.upsertVerse("mn_2004", 1L, 1L, 5L, "Бурхан гэрлийг өдөр гэж, харанхуйг шөнө гэж нэрлэв. Орой болж, өглөө болсон нь нэгдэх өдөр.")
 
         // Genesis 1:1-5 (English - WEB)
         q.upsertVerse("en_web", 1L, 1L, 1L, "In the beginning, God created the heavens and the earth.")
@@ -107,23 +112,58 @@ object SampleContentSeeder {
         q.upsertVerse("en_web", 1L, 1L, 4L, "God saw the light, and saw that it was good. God divided the light from the darkness.")
         q.upsertVerse("en_web", 1L, 1L, 5L, "God called the light \"day\", and the darkness he called \"night\". There was evening and there was morning, the first day.")
 
-        // Genesis 1:1-3 (Chinese Simplified - CUV)
+        // Genesis 1:1-5 (English - KJV)
+        q.upsertVerse("en_kjv", 1L, 1L, 1L, "In the beginning God created the heaven and the earth.")
+        q.upsertVerse("en_kjv", 1L, 1L, 2L, "And the earth was without form, and void; and darkness was upon the face of the deep. And the Spirit of God moved upon the face of the waters.")
+        q.upsertVerse("en_kjv", 1L, 1L, 3L, "And God said, Let there be light: and there was light.")
+        q.upsertVerse("en_kjv", 1L, 1L, 4L, "And God saw the light, that it was good: and God divided the light from the darkness.")
+        q.upsertVerse("en_kjv", 1L, 1L, 5L, "And God called the light Day, and the darkness he called Night. And the evening and the morning were the first day.")
+
+        // Genesis 1:1-5 (English - ASV)
+        q.upsertVerse("en_asv", 1L, 1L, 1L, "In the beginning God created the heavens and the earth.")
+        q.upsertVerse("en_asv", 1L, 1L, 2L, "And the earth was waste and void; and darkness was upon the face of the deep: and the Spirit of God moved upon the face of the waters.")
+        q.upsertVerse("en_asv", 1L, 1L, 3L, "And God said, Let there be light: and there was light.")
+        q.upsertVerse("en_asv", 1L, 1L, 4L, "And God saw the light, that it was good: and God divided the light from the darkness.")
+        q.upsertVerse("en_asv", 1L, 1L, 5L, "And God called the light Day, and the darkness he called Night. And there was evening and there was morning, one day.")
+
+        // Genesis 1:1-5 (Chinese Simplified - CUV)
         q.upsertVerse("zh_cuv_s", 1L, 1L, 1L, "起初，神创造天地。")
         q.upsertVerse("zh_cuv_s", 1L, 1L, 2L, "地是空虚混沌，渊面黑暗；神的灵运行在水面上。")
         q.upsertVerse("zh_cuv_s", 1L, 1L, 3L, "神说：“要有光”，就有了光。")
+        q.upsertVerse("zh_cuv_s", 1L, 1L, 4L, "神看光是好的，就把光暗分开了。")
+        q.upsertVerse("zh_cuv_s", 1L, 1L, 5L, "神称光为“昼”，称暗为“夜”。有晚上，有早晨，这是头一日。")
+
+        // Genesis 1:1-5 (Chinese Simplified with Pinyin - CUV-P)
+        q.upsertVerse("zh_cuv_p", 1L, 1L, 1L, "Qǐchū, Shén chuàngzào tiāndì. (起初，神创造天地。)")
+        q.upsertVerse("zh_cuv_p", 1L, 1L, 2L, "Dì shì kōngxū hùndùn, yuānmiàn hēi'àn; Shén de líng yùnxíng zài shuǐmiàn shàng.")
+        q.upsertVerse("zh_cuv_p", 1L, 1L, 3L, "Shén shuō: \"Yào yǒu guāng\", jiù yǒule guāng.")
+        q.upsertVerse("zh_cuv_p", 1L, 1L, 4L, "Shén kàn guāng shì hǎo de, jiù bǎ guāng àn fēnkāile.")
+        q.upsertVerse("zh_cuv_p", 1L, 1L, 5L, "Shén chēng guāng wéi \"zhòu\", chēng àn wéi \"yè\". Yǒu wǎnshàng, yǒu zǎochén, zhè shì tóu yī rì.")
 
         // Exodus 25:10-11 (Ark of the Covenant — Phase 7 3D anchor)
         q.upsertVerse("ko_krv", 2L, 25L, 10L, "그들은 조각목으로 궤를 짜되 길이는 두 규빗 반, 너비는 한 규빗 반, 높이는 한 규빗 반이 되게 하고")
         q.upsertVerse("ko_krv", 2L, 25L, 11L, "너는 순금으로 그것을 싸되 그 안팎을 싸고 위쪽 가장자리로 돌아가며 금 테를 두르고")
+        q.upsertVerse("ko_krv_old", 2L, 25L, 10L, "그들은 조각목으로 궤를 짓되 장이 이 규빗 반, 광이 일 규빗 반, 고가 일 규빗 반이 되게 하고")
+        q.upsertVerse("ko_rnksv", 2L, 25L, 10L, "그들은 아카시아 나무로 궤를 짜되, 길이는 두 자 반, 너비는 한 자 반, 높이는 한 자 반이 되게 하여라.")
         q.upsertVerse("mn_mbs", 2L, 25L, 10L, "Тэд хуайс модоор хоёр тохой хагас урт, нэг тохой хагас өргөн, нэг тохой хагас өндөртэй авдар хийг.")
+        q.upsertVerse("mn_2004", 2L, 25L, 10L, "Тэд хуайс модоор урт нь хоёр тохой хагас, өргөн нь нэг тохой хагас, өндөр нь нэг тохой хагас авдар хийг.")
         q.upsertVerse("en_web", 2L, 25L, 10L, "They shall make an ark of acacia wood. Its length shall be two and a half cubits, its width a cubit and a half, and a cubit and a half its height.")
+        q.upsertVerse("en_kjv", 2L, 25L, 10L, "And they shall make an ark of shittim wood: two cubits and a half shall be the length thereof, and a cubit and a half the breadth thereof, and a cubit and a half the height thereof.")
+        q.upsertVerse("en_asv", 2L, 25L, 10L, "And they shall make an ark of acacia wood: two cubits and a half shall be the length thereof, and a cubit and a half the breadth thereof, and a cubit and a half the height thereof.")
         q.upsertVerse("zh_cuv_s", 2L, 25L, 10L, "要用皂荚木做一柜，长二肘半，宽一肘半，高一肘半。")
+        q.upsertVerse("zh_cuv_p", 2L, 25L, 10L, "Yào yòng zàojiámù zuò yī guì, cháng èr zhǒu bàn, kuān yī zhǒu bàn, gāo yī zhǒu bàn.")
 
         // Proverbs 16:9 (오늘의 말씀)
         q.upsertVerse("ko_krv", 20L, 16L, 9L, "사람이 마음으로 자기의 길을 계획할지라도 그 걸음을 인도하는 자는 여호와시니라")
+        q.upsertVerse("ko_krv_old", 20L, 16L, 9L, "사람이 마음으로 자기의 길을 계획할지라도 그 걸음을 인도하는 자는 여호와시니라")
+        q.upsertVerse("ko_rnksv", 20L, 16L, 9L, "사람이 마음으로 자기의 앞길을 계획하지만, 그 발걸음을 인도하시는 분은 주님이시다.")
         q.upsertVerse("mn_mbs", 20L, 16L, 9L, "Хүн зүрхэндээ өөрийн замыг төлөвлөвч, Түүний алхмыг ЭЗЭН чиглүүлдэг.")
+        q.upsertVerse("mn_2004", 20L, 16L, 9L, "Хүн сэтгэлдээ өөрийн замыг төлөвлөдөг ч алхмыг нь ЭЗЭН удирддаг.")
         q.upsertVerse("en_web", 20L, 16L, 9L, "A man's heart plans his course, but Yahweh directs his steps.")
+        q.upsertVerse("en_kjv", 20L, 16L, 9L, "A man's heart deviseth his way: but the LORD directeth his steps.")
+        q.upsertVerse("en_asv", 20L, 16L, 9L, "A man's heart deviseth his way; But Jehovah directeth his steps.")
         q.upsertVerse("zh_cuv_s", 20L, 16L, 9L, "人心筹算自己的道路；惟耶和华指引他的脚步。")
+        q.upsertVerse("zh_cuv_p", 20L, 16L, 9L, "Rénxīn chóusuàn zìjǐ de dàolù; wéi Yēhéhuá zhǐyǐn tā de jiǎobù.")
 
         // Ecclesiastes 1:1-3
         q.upsertVerse("ko_krv", 21L, 1L, 1L, "다윗의 아들 예루살렘 왕 전도자의 말씀이라")

@@ -15,16 +15,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -48,8 +45,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.tsungmn.handadeulbible.domain.model.BibleBookInfo
 import com.tsungmn.handadeulbible.domain.model.TranslationInfo
 import com.tsungmn.handadeulbible.domain.model.VisualMediaAttachment
-import com.tsungmn.handadeulbible.ui.components.BibleTranslationOptionButton
-import com.tsungmn.handadeulbible.ui.components.BibleTranslationOrder
 import com.tsungmn.handadeulbible.ui.components.ClipChip
 import com.tsungmn.handadeulbible.ui.components.FloatingDockAction
 import com.tsungmn.handadeulbible.ui.components.HandadeulBottomSheet
@@ -105,12 +100,11 @@ fun BibleScreen(
     onBuildCopyTextForSelected: () -> String?,
     onIncreaseFontScale: () -> Unit,
     onDecreaseFontScale: () -> Unit,
-    onTranslationClicked: (String) -> Unit,
-    onQuickJumpQueryChanged: (String) -> Unit,
-    onRequestVerseNumbers: (BibleBookInfo, Int) -> Unit,
+    onOpenSearchPage: () -> Unit,
+    onOpenTranslationsPage: () -> Unit,
+    onOpenBookIntroPage: () -> Unit,
     onOpenSheet: (BibleActiveSheet, VisualMediaAttachment?) -> Unit,
     onDismissSheet: () -> Unit,
-    onSwitchIntroLanguage: (String) -> Unit,
     onClearSnackbar: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
@@ -134,12 +128,12 @@ fun BibleScreen(
                 isWorshipMode = isWorshipMode,
                 onTitleClick = {
                     if (uiState is BibleUiState.Success) {
-                        onOpenSheet(BibleActiveSheet.QuickJump, null)
+                        onOpenSearchPage()
                     }
                 },
                 onOpenTranslations = {
                     if (uiState is BibleUiState.Success) {
-                        onOpenSheet(BibleActiveSheet.TranslationPicker, null)
+                        onOpenTranslationsPage()
                     }
                 },
                 onToggleWorshipMode = onToggleWorshipMode,
@@ -184,10 +178,10 @@ fun BibleScreen(
                         secondaryName = content.secondaryTranslation?.name,
                         hasIntro = content.bookIntroduction != null,
                         relatedSermonCount = content.relatedSermonCount,
-                        onOpenTranslations = { onOpenSheet(BibleActiveSheet.TranslationPicker, null) },
+                        onOpenTranslations = onOpenTranslationsPage,
                         onDecreaseFont = onDecreaseFontScale,
                         onIncreaseFont = onIncreaseFontScale,
-                        onOpenIntro = { onOpenSheet(BibleActiveSheet.BookIntro, null) },
+                        onOpenIntro = onOpenBookIntroPage,
                     )
                     HorizontalDivider(
                         thickness = HandadeulBorders.defaultWidth,
@@ -290,81 +284,8 @@ fun BibleScreen(
                         }
                     }
 
-                    // 모달 시트 모음
+                    // 단순 확인/한 줄 입력 모달만 유지 (검색·역본·이해하기는 전용 전체 페이지로 분리)
                     when (content.activeSheet) {
-                        BibleActiveSheet.QuickJump -> {
-                            BibleQuickJumpSheet(
-                                currentBook = content.currentBook,
-                                currentChapter = content.chapter,
-                                books = content.availableBooks,
-                                query = content.quickJumpQuery,
-                                quickJumpMatch = content.quickJumpMatch,
-                                searchResults = content.searchResults,
-                                verseNumbersPreview = content.quickJumpVersesPreview,
-                                onQueryChange = onQuickJumpQueryChanged,
-                                onRequestVerseNumbers = onRequestVerseNumbers,
-                                onSelectPassage = { bookId, ch, v ->
-                                    onDismissSheet()
-                                    onOpenPassage(bookId, ch, v)
-                                },
-                                onDismiss = onDismissSheet,
-                            )
-                        }
-
-                        BibleActiveSheet.TranslationPicker -> {
-                            TranslationPickerSheet(
-                                translations = content.availableTranslations,
-                                primaryId = content.primaryTranslation.id,
-                                secondaryId = content.secondaryTranslation?.id,
-                                onClickTranslation = onTranslationClicked,
-                                onDismiss = onDismissSheet,
-                            )
-                        }
-
-                        BibleActiveSheet.BookIntro -> {
-                            content.bookIntroduction?.let { intro ->
-                                HandadeulBottomSheet(
-                                    onDismissRequest = onDismissSheet,
-                                    isFormSheet = true,
-                                    title = intro.title,
-                                ) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs)) {
-                                        ClipChip(
-                                            text = "한국어",
-                                            selected = content.introLanguageCode == "ko",
-                                            onClick = { onSwitchIntroLanguage("ko") },
-                                        )
-                                        ClipChip(
-                                            text = "Монгол хэл",
-                                            selected = content.introLanguageCode == "mn",
-                                            onClick = { onSwitchIntroLanguage("mn") },
-                                        )
-                                    }
-                                    Column(
-                                        modifier = Modifier.verticalScroll(rememberScrollState()),
-                                        verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.md),
-                                    ) {
-                                        intro.sections.forEach { section ->
-                                            Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs)) {
-                                                Text(
-                                                    text = section.heading,
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    color = MaterialTheme.colorScheme.onSurface,
-                                                )
-                                                section.paragraphs.forEach { p ->
-                                                    Text(
-                                                        text = p,
-                                                        style = MaterialTheme.typography.bodyLarge,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
                         BibleActiveSheet.VisualMedia -> {
                             val attachment = content.selectedMediaAttachment
                             HandadeulBottomSheet(
@@ -433,7 +354,11 @@ fun BibleScreen(
                             }
                         }
 
-                        BibleActiveSheet.None -> Unit
+                        BibleActiveSheet.None,
+                        BibleActiveSheet.QuickJump,
+                        BibleActiveSheet.TranslationPicker,
+                        BibleActiveSheet.BookIntro,
+                        -> Unit
                     }
                 }
             }
@@ -526,39 +451,44 @@ private fun BibleReaderTopBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
     ) {
-        Surface(
-            onClick = onTitleClick,
-            shape = HandadeulRadii.Chip,
-            color = HandadeulTheme.colors.backgroundTinted,
-            contentColor = MaterialTheme.colorScheme.onBackground,
-            tonalElevation = HandadeulElevation.flat,
-            shadowElevation = HandadeulElevation.flat,
-            modifier = Modifier.weight(1f, fill = false),
+        // 제목 영역이 가용 너비를 모두 사용하도록 Box(weight(1f))로 감싸 조기 말줄임(창세...) 방지
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.CenterStart,
         ) {
-            Row(
-                modifier = Modifier.padding(
-                    horizontal = HandadeulSpacing.sm,
-                    vertical = HandadeulSpacing.xs,
-                ),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xxs),
+            Surface(
+                onClick = onTitleClick,
+                shape = HandadeulRadii.Chip,
+                color = HandadeulTheme.colors.backgroundTinted,
+                contentColor = MaterialTheme.colorScheme.onBackground,
+                tonalElevation = HandadeulElevation.flat,
+                shadowElevation = HandadeulElevation.flat,
             ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Icon(
-                    painter = painterResource(Res.drawable.ic_keyboard_arrow_down),
-                    contentDescription = "성경 장 선택",
-                    modifier = Modifier.size(HandadeulSizes.iconInline),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(
+                    modifier = Modifier.padding(
+                        horizontal = HandadeulSpacing.sm,
+                        vertical = HandadeulSpacing.xs,
+                    ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xxs),
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Icon(
+                        painter = painterResource(Res.drawable.ic_keyboard_arrow_down),
+                        contentDescription = "성경 장 선택",
+                        modifier = Modifier.size(HandadeulSizes.iconInline),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
-        Spacer(modifier = Modifier.weight(1f))
         IconButton(
             onClick = onOpenTranslations,
             modifier = Modifier.size(HandadeulSizes.minTouchTarget),
@@ -651,49 +581,6 @@ private fun BibleSubToolbar(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TranslationPickerSheet(
-    translations: List<TranslationInfo>,
-    primaryId: String,
-    secondaryId: String?,
-    onClickTranslation: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    HandadeulBottomSheet(
-        onDismissRequest = onDismiss,
-        isFormSheet = true,
-        title = "성경 역본 / 병렬 언어 선택",
-    ) {
-        Text(
-            text = "1차 역본은 기본으로 표시되고, 다른 역본을 탭하면 2차 병렬 역본으로 함께 읽을 수 있어요.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = HandadeulTheme.colors.textMuted,
-        )
-        Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm)) {
-            translations.forEach { tr ->
-                val order = when (tr.id) {
-                    primaryId -> BibleTranslationOrder.Primary
-                    secondaryId -> BibleTranslationOrder.Secondary
-                    else -> BibleTranslationOrder.None
-                }
-                BibleTranslationOptionButton(
-                    name = tr.name,
-                    languageLabel = tr.languageCode.uppercase(),
-                    order = order,
-                    onClick = { onClickTranslation(tr.id) },
-                )
-            }
-        }
-        HandadeulButton(
-            text = "확인",
-            onClick = onDismiss,
-            variant = HandadeulButtonVariant.Confirm,
-            compactShape = true,
-        )
-    }
-}
-
 private fun previewBibleContent(bookId: Int = 1, chapter: Int = 1): BibleContentState {
     val gen = BibleBookInfo(1, "OT", 50, "ko", "창세기", "창", "ㅊ")
     val exod = BibleBookInfo(2, "OT", 40, "ko", "출애굽기", "출", "ㅊ")
@@ -775,12 +662,11 @@ private fun BibleScreenLightPreview() {
             onBuildCopyTextForSelected = { null },
             onIncreaseFontScale = {},
             onDecreaseFontScale = {},
-            onTranslationClicked = {},
-            onQuickJumpQueryChanged = {},
-            onRequestVerseNumbers = { _, _ -> },
+            onOpenSearchPage = {},
+            onOpenTranslationsPage = {},
+            onOpenBookIntroPage = {},
             onOpenSheet = { _, _ -> },
             onDismissSheet = {},
-            onSwitchIntroLanguage = {},
             onClearSnackbar = {},
             onRetry = {},
         )
@@ -807,12 +693,11 @@ private fun BibleScreenDarkWorshipExodusPreview() {
             onBuildCopyTextForSelected = { null },
             onIncreaseFontScale = {},
             onDecreaseFontScale = {},
-            onTranslationClicked = {},
-            onQuickJumpQueryChanged = {},
-            onRequestVerseNumbers = { _, _ -> },
+            onOpenSearchPage = {},
+            onOpenTranslationsPage = {},
+            onOpenBookIntroPage = {},
             onOpenSheet = { _, _ -> },
             onDismissSheet = {},
-            onSwitchIntroLanguage = {},
             onClearSnackbar = {},
             onRetry = {},
         )

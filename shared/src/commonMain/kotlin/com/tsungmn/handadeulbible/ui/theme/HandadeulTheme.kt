@@ -280,6 +280,8 @@ object HandadeulSizes {
     val homeCompactPillHeight: Dp = 34.dp
     val homeShortcutItemWidth: Dp = 64.dp
     val chapterGridCellSize: Dp = 48.dp
+    val bibleBookGridCellMinHeight: Dp = 48.dp
+    val bibleModeSwitchHeight: Dp = 48.dp
 }
 
 object HandadeulRadii {
