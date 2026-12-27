@@ -264,6 +264,16 @@ object HandadeulSizes {
     val sheetHandleHeight: Dp = 4.dp
     val spinnerSize: Dp = 20.dp
     val spinnerStroke: Dp = 2.dp
+    val readingPlanCardMinHeight: Dp = 88.dp
+    val longCheckboxMinHeight: Dp = 54.dp
+    val selectionBadgeSize: Dp = 20.dp
+    val iconShortcut: Dp = 32.dp
+    val iconHero: Dp = 42.dp
+    val miniPlayerHeight: Dp = 60.dp
+    val skeletonLineTitle: Dp = 20.dp
+    val skeletonLineBody: Dp = 14.dp
+    val skeletonCardDefault: Dp = 96.dp
+    val recordingStatusDotSize: Dp = 10.dp
 }
 
 object HandadeulRadii {
@@ -286,6 +296,7 @@ object HandadeulRadii {
 object HandadeulBorders {
     val defaultWidth: Dp = 1.dp
     val selectedWidth: Dp = 2.dp
+    val selectionCircleWidth: Dp = 1.5.dp
 }
 
 object HandadeulElevation {
