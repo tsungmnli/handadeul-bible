@@ -73,7 +73,7 @@ fun HandadeulBottomBar(
     ) {
         HorizontalDivider(
             thickness = HandadeulBorders.defaultWidth,
-            color = colorScheme.outlineVariant,
+            color = extendedColors.divider,
         )
         Row(
             modifier = Modifier

@@ -1,0 +1,296 @@
+CREATE TABLE content_meta (
+    key TEXT NOT NULL PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+CREATE TABLE languages (
+    code TEXT NOT NULL PRIMARY KEY,
+    native_name TEXT NOT NULL,
+    script_type TEXT NOT NULL,
+    sort_strategy TEXT NOT NULL,
+    is_rtl INTEGER NOT NULL DEFAULT 0,
+    default_font_key TEXT NOT NULL
+);
+
+CREATE TABLE translations (
+    id TEXT NOT NULL PRIMARY KEY,
+    language_code TEXT NOT NULL REFERENCES languages(code),
+    name TEXT NOT NULL,
+    abbreviation TEXT NOT NULL,
+    copyright_notice TEXT,
+    is_bundled INTEGER NOT NULL DEFAULT 0,
+    pack_version INTEGER NOT NULL DEFAULT 1,
+    downloaded_at INTEGER
+);
+
+CREATE TABLE books (
+    book_id INTEGER NOT NULL PRIMARY KEY,
+    testament TEXT NOT NULL,
+    chapter_count INTEGER NOT NULL
+);
+
+CREATE TABLE book_names (
+    book_id INTEGER NOT NULL REFERENCES books(book_id),
+    language_code TEXT NOT NULL REFERENCES languages(code),
+    full_name TEXT NOT NULL,
+    short_name TEXT NOT NULL,
+    sort_group TEXT NOT NULL,
+    PRIMARY KEY (book_id, language_code)
+);
+
+CREATE TABLE verses (
+    translation_id TEXT NOT NULL REFERENCES translations(id),
+    book_id INTEGER NOT NULL REFERENCES books(book_id),
+    chapter INTEGER NOT NULL,
+    verse INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    PRIMARY KEY (translation_id, book_id, chapter, verse)
+);
+
+CREATE TABLE book_introductions (
+    book_id INTEGER NOT NULL REFERENCES books(book_id),
+    language_code TEXT NOT NULL REFERENCES languages(code),
+    title TEXT NOT NULL,
+    sections_json TEXT NOT NULL,
+    PRIMARY KEY (book_id, language_code)
+);
+
+CREATE TABLE verse_commentaries (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    book_id INTEGER NOT NULL REFERENCES books(book_id),
+    chapter INTEGER NOT NULL,
+    verse_start INTEGER NOT NULL,
+    verse_end INTEGER NOT NULL,
+    language_code TEXT NOT NULL REFERENCES languages(code),
+    source_name TEXT NOT NULL,
+    body TEXT NOT NULL
+);
+
+CREATE TABLE appendix_entries (
+    slug TEXT NOT NULL,
+    language_code TEXT NOT NULL REFERENCES languages(code),
+    category TEXT NOT NULL,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (slug, language_code)
+);
+
+CREATE TABLE hymns (
+    id TEXT NOT NULL PRIMARY KEY,
+    number INTEGER NOT NULL,
+    language_code TEXT NOT NULL REFERENCES languages(code),
+    title TEXT NOT NULL,
+    reference_verse TEXT,
+    lyrics TEXT,
+    is_public_domain INTEGER NOT NULL DEFAULT 0,
+    melody_url TEXT,
+    vocal_url TEXT
+);
+
+CREATE TABLE dictionary_entries (
+    id TEXT NOT NULL PRIMARY KEY,
+    source_lang TEXT NOT NULL REFERENCES languages(code),
+    target_lang TEXT NOT NULL REFERENCES languages(code),
+    word TEXT NOT NULL,
+    reading TEXT,
+    meaning TEXT NOT NULL,
+    origin_type TEXT NOT NULL DEFAULT 'CURATED',
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE dictionary_morphemes (
+    parent_entry_id TEXT NOT NULL REFERENCES dictionary_entries(id) ON DELETE CASCADE,
+    child_entry_id TEXT NOT NULL REFERENCES dictionary_entries(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    morpheme_role TEXT,
+    PRIMARY KEY (parent_entry_id, position)
+);
+
+CREATE TABLE verse_word_links (
+    translation_id TEXT NOT NULL REFERENCES translations(id),
+    book_id INTEGER NOT NULL,
+    chapter INTEGER NOT NULL,
+    verse INTEGER NOT NULL,
+    token_index INTEGER NOT NULL,
+    surface_form TEXT NOT NULL,
+    entry_id TEXT NOT NULL REFERENCES dictionary_entries(id),
+    PRIMARY KEY (translation_id, book_id, chapter, verse, token_index)
+);
+
+CREATE TABLE verse_media_attachments (
+    id TEXT NOT NULL PRIMARY KEY,
+    book_id INTEGER NOT NULL REFERENCES books(book_id),
+    chapter INTEGER NOT NULL,
+    verse_start INTEGER NOT NULL,
+    verse_end INTEGER NOT NULL,
+    media_type TEXT NOT NULL,
+    title_i18n_json TEXT NOT NULL,
+    description_i18n_json TEXT,
+    asset_url TEXT NOT NULL,
+    thumbnail_url TEXT,
+    dimensions_meta_json TEXT,
+    sort_order INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX idx_verses_lookup ON verses(translation_id, book_id, chapter);
+CREATE INDEX idx_book_names_sort ON book_names(language_code, sort_group);
+CREATE INDEX idx_dict_lookup ON dictionary_entries(source_lang, target_lang, word);
+CREATE INDEX idx_media_lookup ON verse_media_attachments(book_id, chapter);
+
+-- Meta
+selectMeta:
+SELECT value
+FROM content_meta
+WHERE key = ?;
+
+upsertMeta:
+INSERT OR REPLACE INTO content_meta(key, value)
+VALUES (?, ?);
+
+-- Seed / Upsert queries
+upsertLanguage:
+INSERT OR REPLACE INTO languages(code, native_name, script_type, sort_strategy, is_rtl, default_font_key)
+VALUES (?, ?, ?, ?, ?, ?);
+
+upsertTranslation:
+INSERT OR REPLACE INTO translations(id, language_code, name, abbreviation, copyright_notice, is_bundled, pack_version, downloaded_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+upsertBook:
+INSERT OR REPLACE INTO books(book_id, testament, chapter_count)
+VALUES (?, ?, ?);
+
+upsertBookName:
+INSERT OR REPLACE INTO book_names(book_id, language_code, full_name, short_name, sort_group)
+VALUES (?, ?, ?, ?, ?);
+
+upsertVerse:
+INSERT OR REPLACE INTO verses(translation_id, book_id, chapter, verse, text)
+VALUES (?, ?, ?, ?, ?);
+
+upsertBookIntroduction:
+INSERT OR REPLACE INTO book_introductions(book_id, language_code, title, sections_json)
+VALUES (?, ?, ?, ?);
+
+upsertAppendixEntry:
+INSERT OR REPLACE INTO appendix_entries(slug, language_code, category, title, body, sort_order)
+VALUES (?, ?, ?, ?, ?, ?);
+
+upsertDictionaryEntry:
+INSERT OR REPLACE INTO dictionary_entries(id, source_lang, target_lang, word, reading, meaning, origin_type, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+upsertDictionaryMorpheme:
+INSERT OR REPLACE INTO dictionary_morphemes(parent_entry_id, child_entry_id, position, morpheme_role)
+VALUES (?, ?, ?, ?);
+
+upsertVerseMediaAttachment:
+INSERT OR REPLACE INTO verse_media_attachments(
+    id, book_id, chapter, verse_start, verse_end, media_type,
+    title_i18n_json, description_i18n_json, asset_url, thumbnail_url,
+    dimensions_meta_json, sort_order
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- Read queries
+selectAllLanguages:
+SELECT code, native_name, script_type, sort_strategy, is_rtl, default_font_key
+FROM languages
+ORDER BY code;
+
+selectTranslationsByLanguage:
+SELECT id, language_code, name, abbreviation, copyright_notice, is_bundled, pack_version, downloaded_at
+FROM translations
+WHERE language_code = ?
+ORDER BY id;
+
+selectAllTranslations:
+SELECT id, language_code, name, abbreviation, copyright_notice, is_bundled, pack_version, downloaded_at
+FROM translations
+ORDER BY language_code, id;
+
+selectLocalizedBooks:
+SELECT b.book_id, b.testament, b.chapter_count, n.language_code, n.full_name, n.short_name, n.sort_group
+FROM books b
+JOIN book_names n ON b.book_id = n.book_id
+WHERE n.language_code = ?
+ORDER BY b.book_id;
+
+selectVerse:
+SELECT
+    v.translation_id,
+    t.language_code,
+    v.book_id,
+    n.full_name,
+    n.short_name,
+    v.chapter,
+    v.verse,
+    v.text
+FROM verses v
+JOIN translations t ON t.id = v.translation_id
+JOIN book_names n ON n.book_id = v.book_id AND n.language_code = t.language_code
+WHERE v.translation_id = ?
+  AND v.book_id = ?
+  AND v.chapter = ?
+  AND v.verse = ?;
+
+selectParallelChapterVerses:
+SELECT
+    p.book_id,
+    p.chapter,
+    p.verse,
+    p.text AS primary_text,
+    s.text AS secondary_text
+FROM verses p
+LEFT JOIN verses s
+    ON s.translation_id = :secondaryTranslationId
+   AND s.book_id = p.book_id
+   AND s.chapter = p.chapter
+   AND s.verse = p.verse
+WHERE p.translation_id = :primaryTranslationId
+  AND p.book_id = :bookId
+  AND p.chapter = :chapter
+ORDER BY p.verse;
+
+selectChapterMediaAttachments:
+SELECT
+    id, book_id, chapter, verse_start, verse_end, media_type,
+    title_i18n_json, description_i18n_json, asset_url, thumbnail_url,
+    dimensions_meta_json, sort_order
+FROM verse_media_attachments
+WHERE book_id = ? AND chapter = ?
+ORDER BY sort_order, verse_start;
+
+selectBookIntroduction:
+SELECT book_id, language_code, title, sections_json
+FROM book_introductions
+WHERE book_id = ? AND language_code = ?;
+
+selectAppendixByLanguage:
+SELECT slug, language_code, category, title, body, sort_order
+FROM appendix_entries
+WHERE language_code = ?
+ORDER BY sort_order, slug;
+
+selectDictionaryEntryByWord:
+SELECT id, source_lang, target_lang, word, reading, meaning, origin_type, updated_at
+FROM dictionary_entries
+WHERE source_lang = ? AND target_lang = ? AND word = ?;
+
+selectMorphemesForEntry:
+SELECT
+    m.position,
+    m.morpheme_role,
+    e.id,
+    e.source_lang,
+    e.target_lang,
+    e.word,
+    e.reading,
+    e.meaning,
+    e.origin_type,
+    e.updated_at
+FROM dictionary_morphemes m
+JOIN dictionary_entries e ON e.id = m.child_entry_id
+WHERE m.parent_entry_id = ?
+ORDER BY m.position;

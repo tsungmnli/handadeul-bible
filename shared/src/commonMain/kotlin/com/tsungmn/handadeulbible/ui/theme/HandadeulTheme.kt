@@ -274,6 +274,11 @@ object HandadeulSizes {
     val skeletonLineBody: Dp = 14.dp
     val skeletonCardDefault: Dp = 96.dp
     val recordingStatusDotSize: Dp = 10.dp
+    val homeMicIconSize: Dp = 30.dp
+    val homeBannerMinHeight: Dp = 118.dp
+    val homeSectionGap: Dp = 25.dp
+    val homeCompactPillHeight: Dp = 34.dp
+    val homeShortcutItemWidth: Dp = 64.dp
 }
 
 object HandadeulRadii {

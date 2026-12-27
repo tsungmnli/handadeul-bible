@@ -22,11 +22,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -36,12 +36,10 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.tsungmn.handadeulbible.core.di.HandadeulContainer
 import com.tsungmn.handadeulbible.ui.components.ClipChip
-import com.tsungmn.handadeulbible.ui.components.FiveStepProgressBar
 import com.tsungmn.handadeulbible.ui.components.GlobalMiniPlayer
 import com.tsungmn.handadeulbible.ui.components.HandadeulBottomBar
-import com.tsungmn.handadeulbible.ui.components.HandadeulButton
-import com.tsungmn.handadeulbible.ui.components.HandadeulButtonVariant
 import com.tsungmn.handadeulbible.ui.components.HandadeulEmptyState
 import com.tsungmn.handadeulbible.ui.components.HandadeulTab
 import com.tsungmn.handadeulbible.ui.components.HandadeulTopBar
@@ -50,19 +48,17 @@ import com.tsungmn.handadeulbible.ui.components.RecordingStatus
 import com.tsungmn.handadeulbible.ui.components.SermonRecordingToolbar
 import com.tsungmn.handadeulbible.ui.components.VerseBlock
 import com.tsungmn.handadeulbible.ui.components.WorshipModeToggle
+import com.tsungmn.handadeulbible.ui.screens.home.HomeScreen
+import com.tsungmn.handadeulbible.ui.screens.home.HomeViewModel
 import com.tsungmn.handadeulbible.ui.theme.HandadeulBorders
 import com.tsungmn.handadeulbible.ui.theme.HandadeulElevation
 import com.tsungmn.handadeulbible.ui.theme.HandadeulRadii
-import com.tsungmn.handadeulbible.ui.theme.HandadeulSizes
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSpacing
 import com.tsungmn.handadeulbible.ui.theme.HandadeulTheme
 import handadeul_bible.shared.generated.resources.Res
-import handadeul_bible.shared.generated.resources.ic_import_contacts
 import handadeul_bible.shared.generated.resources.ic_mic
 import handadeul_bible.shared.generated.resources.ic_music_note
-import handadeul_bible.shared.generated.resources.ic_tune
 import kotlinx.serialization.Serializable
-import org.jetbrains.compose.resources.painterResource
 
 /**
  * Navigation Compose 타입 안전 라우트 정의
@@ -193,16 +189,35 @@ fun HandadeulAppShell(
                     .padding(innerPadding),
             ) {
                 composable<HandadeulRoute.Home> {
-                    HomeShellScreen(
+                    val repositories = remember { HandadeulContainer.provideRepositories() }
+                    val homeViewModel = remember(repositories) {
+                        HomeViewModel(
+                            contentRepository = repositories.content,
+                            userRepository = repositories.user,
+                        )
+                    }
+                    val homeUiState by homeViewModel.uiState.collectAsState()
+
+                    HomeScreen(
+                        uiState = homeUiState,
                         isWorshipMode = appState.isWorshipMode,
                         scriptureScale = scriptureScale,
                         onToggleWorshipMode = {
                             appState = appState.copy(isWorshipMode = !appState.isWorshipMode)
                         },
                         onOpenSettings = { navController.navigate(HandadeulRoute.Settings) },
-                        onOpenBible = { navigateToTab(HandadeulTab.BIBLE) },
-                        onOpenRecording = { navigateToTab(HandadeulTab.RECORDING) },
+                        onOpenDailyVerse = { navigateToTab(HandadeulTab.BIBLE) },
+                        onOpenReadingPlan = { navigateToTab(HandadeulTab.BIBLE) },
+                        onStartRecording = {
+                            appState = appState.copy(isRecordingActive = true)
+                            navigateToTab(HandadeulTab.RECORDING)
+                        },
+                        onOpenRecentSermon = { navigateToTab(HandadeulTab.RECORDING) },
+                        onOpenSearchHistory = { navigateToTab(HandadeulTab.BIBLE) },
+                        onOpenMemos = { navigateToTab(HandadeulTab.BIBLE) },
+                        onOpenBookmarks = { navigateToTab(HandadeulTab.BIBLE) },
                         onOpenAppendix = { navController.navigate(HandadeulRoute.Appendix) },
+                        onRetry = { homeViewModel.refresh() },
                     )
                 }
 
@@ -264,140 +279,6 @@ fun HandadeulAppShell(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun HomeShellScreen(
-    isWorshipMode: Boolean,
-    scriptureScale: Float,
-    onToggleWorshipMode: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onOpenBible: () -> Unit,
-    onOpenRecording: () -> Unit,
-    onOpenAppendix: () -> Unit,
-) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        HandadeulTopBar(
-            title = "한다들",
-            tintedBackground = true,
-            actions = {
-                WorshipModeToggle(
-                    isWorshipMode = isWorshipMode,
-                    onToggle = onToggleWorshipMode,
-                )
-                IconButton(
-                    onClick = onOpenSettings,
-                    modifier = Modifier.size(HandadeulSizes.minTouchTarget),
-                ) {
-                    Icon(
-                        painter = painterResource(Res.drawable.ic_tune),
-                        contentDescription = "환경설정",
-                        modifier = Modifier.size(HandadeulSizes.iconChrome),
-                        tint = MaterialTheme.colorScheme.onBackground,
-                    )
-                }
-            },
-        )
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(HandadeulSpacing.screenHorizontal),
-            verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.md),
-        ) {
-            // 오늘의 말씀 카드 (Noto Serif)
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(HandadeulRadii.lg),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(
-                    HandadeulBorders.defaultWidth,
-                    MaterialTheme.colorScheme.outlineVariant,
-                ),
-                tonalElevation = HandadeulElevation.flat,
-                shadowElevation = HandadeulElevation.flat,
-            ) {
-                Column(
-                    modifier = Modifier.padding(HandadeulSpacing.lg),
-                    verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
-                ) {
-                    Text(
-                        text = "오늘의 말씀",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = "사람이 마음으로 자기의 길을 계획할지라도 그 걸음을 인도하는 자는 여호와시니라",
-                        style = HandadeulTheme.scriptureTypography.scriptureBody.copy(
-                            fontSize = HandadeulTheme.scriptureTypography.scriptureBody.fontSize * scriptureScale,
-                            lineHeight = HandadeulTheme.scriptureTypography.scriptureBody.lineHeight * scriptureScale,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "잠언 16장 9절",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        ClipChip(
-                            text = "말씀 보기",
-                            selected = true,
-                            onClick = onOpenBible,
-                        )
-                    }
-                }
-            }
-
-            // 통독 목표 배너 (#DEDAFE / primaryContainer)
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(HandadeulRadii.lg),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                tonalElevation = HandadeulElevation.flat,
-                shadowElevation = HandadeulElevation.flat,
-            ) {
-                Column(
-                    modifier = Modifier.padding(HandadeulSpacing.lg),
-                    verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
-                ) {
-                    Text(
-                        text = "계획 세우고 함께 성경 통독해요!",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                    Text(
-                        text = "설정한 통독 목표가 아직 없어요",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                    FiveStepProgressBar(currentStep = 1, totalSteps = 3)
-                }
-            }
-
-            // 1탭 설교 녹음 진입
-            HandadeulButton(
-                text = "설교 말씀 녹음하기",
-                onClick = onOpenRecording,
-                variant = HandadeulButtonVariant.Default,
-                leadingIcon = Res.drawable.ic_mic,
-            )
-
-            // 부록 퀵버튼 (4탭 재구성에 따라 홈에서 바로 진입)
-            HandadeulButton(
-                text = "예배 부록 (사도신경·주기도문·십계명·교독문)",
-                onClick = onOpenAppendix,
-                variant = HandadeulButtonVariant.Default,
-                leadingIcon = Res.drawable.ic_import_contacts,
-            )
         }
     }
 }

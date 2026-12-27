@@ -1,0 +1,216 @@
+CREATE TABLE user_meta (
+    key TEXT NOT NULL PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+CREATE TABLE user_preferences (
+    key TEXT NOT NULL PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE verse_bookmarks (
+    book_id INTEGER NOT NULL,
+    chapter INTEGER NOT NULL,
+    verse INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (book_id, chapter, verse)
+);
+
+CREATE TABLE verse_highlights (
+    book_id INTEGER NOT NULL,
+    chapter INTEGER NOT NULL,
+    verse INTEGER NOT NULL,
+    color_key TEXT NOT NULL DEFAULT 'default',
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (book_id, chapter, verse)
+);
+
+CREATE TABLE verse_memos (
+    id TEXT NOT NULL PRIMARY KEY,
+    book_id INTEGER NOT NULL,
+    chapter INTEGER NOT NULL,
+    verse_start INTEGER NOT NULL,
+    verse_end INTEGER NOT NULL,
+    content TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE reading_plans (
+    id TEXT NOT NULL PRIMARY KEY,
+    title TEXT NOT NULL,
+    preset_key TEXT,
+    start_date TEXT NOT NULL,
+    end_date TEXT NOT NULL,
+    daily_chapters INTEGER NOT NULL,
+    alarm_enabled INTEGER NOT NULL DEFAULT 0,
+    alarm_time TEXT,
+    is_active INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE reading_plan_books (
+    plan_id TEXT NOT NULL REFERENCES reading_plans(id) ON DELETE CASCADE,
+    book_id INTEGER NOT NULL,
+    sort_order INTEGER NOT NULL,
+    PRIMARY KEY (plan_id, book_id)
+);
+
+CREATE TABLE reading_progress_chapters (
+    plan_id TEXT NOT NULL REFERENCES reading_plans(id) ON DELETE CASCADE,
+    book_id INTEGER NOT NULL,
+    chapter INTEGER NOT NULL,
+    completed_at INTEGER NOT NULL,
+    PRIMARY KEY (plan_id, book_id, chapter)
+);
+
+CREATE TABLE sermon_recordings (
+    id TEXT NOT NULL PRIMARY KEY,
+    title TEXT,
+    speaker TEXT,
+    worship_type TEXT NOT NULL DEFAULT 'SUNDAY',
+    source_lang TEXT NOT NULL DEFAULT 'ko',
+    audio_path TEXT NOT NULL,
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    recorded_at INTEGER NOT NULL,
+    transcript_text TEXT,
+    ai_summary_json TEXT,
+    application_note TEXT,
+    prayer_request TEXT,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE sermon_passages (
+    id TEXT NOT NULL PRIMARY KEY,
+    sermon_id TEXT NOT NULL REFERENCES sermon_recordings(id) ON DELETE CASCADE,
+    book_id INTEGER NOT NULL,
+    chapter INTEGER NOT NULL,
+    verse_start INTEGER,
+    verse_end INTEGER
+);
+
+CREATE TABLE sermon_timestamps (
+    id TEXT NOT NULL PRIMARY KEY,
+    sermon_id TEXT NOT NULL REFERENCES sermon_recordings(id) ON DELETE CASCADE,
+    offset_ms INTEGER NOT NULL,
+    label TEXT,
+    note TEXT,
+    is_bookmarked INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE vocabulary_items (
+    id TEXT NOT NULL PRIMARY KEY,
+    dictionary_entry_id TEXT NOT NULL,
+    source_book_id INTEGER,
+    source_chapter INTEGER,
+    source_verse INTEGER,
+    mastery_level INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE hymn_user_items (
+    id TEXT NOT NULL PRIMARY KEY,
+    item_type TEXT NOT NULL,
+    hymn_id TEXT,
+    external_title TEXT,
+    external_url TEXT,
+    personal_note TEXT,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX idx_sermon_passages_bible ON sermon_passages(book_id, chapter);
+CREATE INDEX idx_sermon_timestamps_sermon ON sermon_timestamps(sermon_id, offset_ms);
+CREATE INDEX idx_verse_memos_coord ON verse_memos(book_id, chapter);
+CREATE INDEX idx_vocab_entry ON vocabulary_items(dictionary_entry_id);
+
+-- Preferences & Meta
+selectMeta:
+SELECT value
+FROM user_meta
+WHERE key = ?;
+
+upsertMeta:
+INSERT OR REPLACE INTO user_meta(key, value)
+VALUES (?, ?);
+
+selectPreference:
+SELECT value
+FROM user_preferences
+WHERE key = ?;
+
+upsertPreference:
+INSERT OR REPLACE INTO user_preferences(key, value, updated_at)
+VALUES (?, ?, ?);
+
+-- Home counts & traces
+countBookmarks:
+SELECT COUNT(*)
+FROM verse_bookmarks;
+
+countMemos:
+SELECT COUNT(*)
+FROM verse_memos;
+
+upsertBookmark:
+INSERT OR REPLACE INTO verse_bookmarks(book_id, chapter, verse, created_at)
+VALUES (?, ?, ?, ?);
+
+deleteBookmark:
+DELETE FROM verse_bookmarks
+WHERE book_id = ? AND chapter = ? AND verse = ?;
+
+upsertMemo:
+INSERT OR REPLACE INTO verse_memos(id, book_id, chapter, verse_start, verse_end, content, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+-- Reading plan summary
+selectActiveReadingPlan:
+SELECT id, title, preset_key, start_date, end_date, daily_chapters, alarm_enabled, alarm_time, is_active, created_at
+FROM reading_plans
+WHERE is_active = 1
+ORDER BY created_at DESC
+LIMIT 1;
+
+countCompletedChaptersForPlan:
+SELECT COUNT(*)
+FROM reading_progress_chapters
+WHERE plan_id = ?;
+
+upsertReadingPlan:
+INSERT OR REPLACE INTO reading_plans(
+    id, title, preset_key, start_date, end_date, daily_chapters,
+    alarm_enabled, alarm_time, is_active, created_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+upsertReadingProgress:
+INSERT OR REPLACE INTO reading_progress_chapters(plan_id, book_id, chapter, completed_at)
+VALUES (?, ?, ?, ?);
+
+-- Sermon summary
+selectLatestSermon:
+SELECT id, title, speaker, worship_type, source_lang, audio_path, duration_ms, recorded_at,
+       transcript_text, ai_summary_json, application_note, prayer_request, updated_at
+FROM sermon_recordings
+ORDER BY recorded_at DESC
+LIMIT 1;
+
+upsertSermon:
+INSERT OR REPLACE INTO sermon_recordings(
+    id, title, speaker, worship_type, source_lang, audio_path, duration_ms, recorded_at,
+    transcript_text, ai_summary_json, application_note, prayer_request, updated_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+upsertSermonPassage:
+INSERT OR REPLACE INTO sermon_passages(id, sermon_id, book_id, chapter, verse_start, verse_end)
+VALUES (?, ?, ?, ?, ?, ?);
+
+selectSermonsForChapter:
+SELECT DISTINCT s.id, s.title, s.speaker, s.worship_type, s.recorded_at
+FROM sermon_recordings s
+JOIN sermon_passages p ON p.sermon_id = s.id
+WHERE p.book_id = ? AND p.chapter = ?
+ORDER BY s.recorded_at DESC;
