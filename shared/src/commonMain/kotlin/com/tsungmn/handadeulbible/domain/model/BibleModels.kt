@@ -48,7 +48,7 @@ data class DailyVerse(
         get() = when (languageCode) {
             "ko" -> "$bookName ${chapter}장 ${verse}절"
             "mn" -> "$bookName $chapter:$verse"
-            "zh-Hans", "zh-Hant" -> "$bookName $chapter:$verse"
+            "ja", "zh-Hans", "zh-Hant" -> "$bookName $chapter:$verse"
             else -> "$bookName $chapter:$verse"
         }
 }
@@ -134,4 +134,14 @@ data class BibleWindowTab(
     val sortOrder: Int,
     val isActive: Boolean,
     val updatedAt: Long,
+)
+
+@Immutable
+data class AppendixEntry(
+    val slug: String,
+    val languageCode: String,
+    val category: String,
+    val title: String,
+    val body: String,
+    val sortOrder: Int,
 )

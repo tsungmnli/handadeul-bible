@@ -395,3 +395,97 @@ setActiveBibleWindow:
 UPDATE bible_windows
 SET is_active = 1, updated_at = ?
 WHERE id = ?;
+
+-- Full backup export queries (Phase 3.4)
+selectAllPreferences:
+SELECT key, value, updated_at
+FROM user_preferences
+ORDER BY key ASC;
+
+selectAllBookmarks:
+SELECT book_id, chapter, verse, created_at
+FROM verse_bookmarks
+ORDER BY book_id ASC, chapter ASC, verse ASC;
+
+selectAllHighlights:
+SELECT book_id, chapter, verse, color_key, created_at
+FROM verse_highlights
+ORDER BY book_id ASC, chapter ASC, verse ASC;
+
+selectAllMemos:
+SELECT id, book_id, chapter, verse_start, verse_end, content, drawing_strokes_json, created_at, updated_at
+FROM verse_memos
+ORDER BY book_id ASC, chapter ASC, verse_start ASC, updated_at DESC;
+
+selectAllSermonPassages:
+SELECT id, sermon_id, book_id, chapter, chapter_end, verse_start, verse_end
+FROM sermon_passages
+ORDER BY sermon_id ASC, book_id ASC, chapter ASC, verse_start ASC;
+
+selectAllSermonTimestamps:
+SELECT id, sermon_id, offset_ms, label, note, is_bookmarked, created_at
+FROM sermon_timestamps
+ORDER BY sermon_id ASC, offset_ms ASC, created_at ASC;
+
+selectAllVocabularyItems:
+SELECT id, dictionary_entry_id, source_book_id, source_chapter, source_verse, mastery_level, created_at
+FROM vocabulary_items
+ORDER BY created_at ASC;
+
+selectAllHymnUserItems:
+SELECT id, item_type, hymn_id, external_title, external_url, personal_note, updated_at
+FROM hymn_user_items
+ORDER BY updated_at ASC;
+
+-- Restore upserts for remaining tables
+upsertVocabularyItem:
+INSERT OR REPLACE INTO vocabulary_items(
+    id, dictionary_entry_id, source_book_id, source_chapter, source_verse, mastery_level, created_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+upsertHymnUserItem:
+INSERT OR REPLACE INTO hymn_user_items(
+    id, item_type, hymn_id, external_title, external_url, personal_note, updated_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+-- Atomic restore clear queries (reverse FK order)
+deleteAllReadingProgress:
+DELETE FROM reading_progress_chapters;
+
+deleteAllReadingPlanBooks:
+DELETE FROM reading_plan_books;
+
+deleteAllReadingPlans:
+DELETE FROM reading_plans;
+
+deleteAllSermonTimestamps:
+DELETE FROM sermon_timestamps;
+
+deleteAllSermonPassages:
+DELETE FROM sermon_passages;
+
+deleteAllSermons:
+DELETE FROM sermon_recordings;
+
+deleteAllBibleWindows:
+DELETE FROM bible_windows;
+
+deleteAllMemos:
+DELETE FROM verse_memos;
+
+deleteAllHighlights:
+DELETE FROM verse_highlights;
+
+deleteAllBookmarks:
+DELETE FROM verse_bookmarks;
+
+deleteAllVocabularyItems:
+DELETE FROM vocabulary_items;
+
+deleteAllHymnUserItems:
+DELETE FROM hymn_user_items;
+
+deleteAllPreferences:
+DELETE FROM user_preferences;

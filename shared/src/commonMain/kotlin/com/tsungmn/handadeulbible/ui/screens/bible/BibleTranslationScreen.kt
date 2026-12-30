@@ -69,19 +69,21 @@ private enum class TranslationSlot {
     Secondary,
 }
 
-private val PREFERRED_LANGUAGE_ORDER = listOf("ko", "mn", "en", "zh-Hans", "zh-Hant")
+private val PREFERRED_LANGUAGE_ORDER = listOf("ko", "en", "ja", "zh-Hant", "zh-Hans", "mn")
 
 private val PREFERRED_TRANSLATION_ORDER = mapOf(
     "ko_krv" to 0,
     "ko_rnksv" to 1,
     "ko_krv_old" to 2,
-    "mn_mbs" to 0,
-    "mn_2004" to 1,
     "en_web" to 0,
     "en_kjv" to 1,
     "en_asv" to 2,
+    "ja_kougo" to 0,
     "zh_cuv_s" to 0,
     "zh_cuv_p" to 1,
+    "zh_cuv_t" to 0,
+    "mn_mbs" to 0,
+    "mn_2004" to 1,
 )
 
 /**
@@ -529,19 +531,21 @@ private fun TranslationSlotTile(
 
 private fun languageChipLabel(code: String): String = when (code) {
     "ko" -> "한국어"
-    "mn" -> "Монгол хэл"
     "en" -> "English"
-    "zh-Hans" -> "简体中文"
+    "ja" -> "日本語"
     "zh-Hant" -> "繁體中文"
+    "zh-Hans" -> "简体中文"
+    "mn" -> "Монгол хэл"
     else -> code.uppercase()
 }
 
 private fun languageSectionHeader(code: String): String = when (code) {
     "ko" -> "한국어"
-    "mn" -> "몽골어"
     "en" -> "영어"
-    "zh-Hans" -> "중국어"
+    "ja" -> "일본어"
     "zh-Hant" -> "중국어 (번체)"
+    "zh-Hans" -> "중국어 (간체)"
+    "mn" -> "몽골어"
     else -> code.uppercase()
 }
 
@@ -549,13 +553,15 @@ private fun previewTranslations(): List<TranslationInfo> = listOf(
     TranslationInfo("ko_krv", "ko", "개역개정", "개역", true, 1),
     TranslationInfo("ko_rnksv", "ko", "새번역", "새번", true, 1),
     TranslationInfo("ko_krv_old", "ko", "개역한글", "한글", true, 1),
-    TranslationInfo("mn_mbs", "mn", "Ариун Библи (MBS)", "MBS", true, 1),
-    TranslationInfo("mn_2004", "mn", "Ариун Библи (2004)", "2004", true, 1),
     TranslationInfo("en_web", "en", "World English Bible", "WEB", true, 1),
     TranslationInfo("en_kjv", "en", "King James Version", "KJV", true, 1),
     TranslationInfo("en_asv", "en", "American Standard Version", "ASV", false, 1),
+    TranslationInfo("ja_kougo", "ja", "口語訳", "口語", true, 1),
+    TranslationInfo("zh_cuv_t", "zh-Hant", "和合本 (繁體)", "和繁", true, 1),
     TranslationInfo("zh_cuv_s", "zh-Hans", "和合本 (简体)", "CUV", true, 1),
     TranslationInfo("zh_cuv_p", "zh-Hans", "和合本 (拼音)", "CUV-P", false, 1),
+    TranslationInfo("mn_mbs", "mn", "Ариун Библи (MBS)", "MBS", true, 1),
+    TranslationInfo("mn_2004", "mn", "Ариун Библи (2004)", "2004", true, 1),
 )
 
 @Preview

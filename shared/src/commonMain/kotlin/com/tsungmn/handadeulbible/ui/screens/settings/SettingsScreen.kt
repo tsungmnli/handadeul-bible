@@ -1,28 +1,44 @@
 package com.tsungmn.handadeulbible.ui.screens.settings
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.tsungmn.handadeulbible.domain.BibleCopyFormatSettings
 import com.tsungmn.handadeulbible.domain.BibleCopyFormatter
@@ -31,6 +47,10 @@ import com.tsungmn.handadeulbible.domain.CopyVerseEntry
 import com.tsungmn.handadeulbible.domain.model.LanguageInfo
 import com.tsungmn.handadeulbible.domain.model.TranslationInfo
 import com.tsungmn.handadeulbible.ui.components.ClipChip
+import com.tsungmn.handadeulbible.ui.components.HandadeulBottomSheet
+import com.tsungmn.handadeulbible.ui.components.HandadeulButton
+import com.tsungmn.handadeulbible.ui.components.HandadeulButtonVariant
+import com.tsungmn.handadeulbible.ui.components.HandadeulSheetActionRow
 import com.tsungmn.handadeulbible.ui.components.HandadeulTopBar
 import com.tsungmn.handadeulbible.ui.components.LongCheckboxItem
 import com.tsungmn.handadeulbible.ui.components.ReadingPlanCard
@@ -39,8 +59,11 @@ import com.tsungmn.handadeulbible.ui.navigation.HandadeulThemeMode
 import com.tsungmn.handadeulbible.ui.theme.HandadeulBorders
 import com.tsungmn.handadeulbible.ui.theme.HandadeulElevation
 import com.tsungmn.handadeulbible.ui.theme.HandadeulRadii
+import com.tsungmn.handadeulbible.ui.theme.HandadeulSizes
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSpacing
 import com.tsungmn.handadeulbible.ui.theme.HandadeulTheme
+import handadeul_bible.shared.generated.resources.Res
+import handadeul_bible.shared.generated.resources.ic_delete_forever
 
 /**
  * 한다들성경 환경설정 화면 (Phase 2.5)
@@ -48,7 +71,7 @@ import com.tsungmn.handadeulbible.ui.theme.HandadeulTheme
  * - 커스텀 성경 구절 복사 포맷 + 실시간 미리보기
  * - UI 표시 언어 및 오프라인 역본 언어팩 목록
  */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     currentThemeMode: HandadeulThemeMode,
@@ -64,10 +87,21 @@ fun SettingsScreen(
     onSelectUiLanguage: (String) -> Unit,
     onUpdateCopyFormat: (BibleCopyFormatSettings) -> Unit,
     onNavigateBack: () -> Unit,
+    savedBackupFiles: List<String> = emptyList(),
+    backupStatusMessage: String? = null,
+    backupStatusIsError: Boolean = false,
+    onExportJsonBackup: () -> Unit = {},
+    onRestoreFromBackupFile: (String) -> Unit = {},
+    onRestoreFromRawJson: (String) -> Unit = {},
+    onExportMarkdownNotes: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val extendedColors = HandadeulTheme.colors
+    var isRestoreExpanded by remember { mutableStateOf(false) }
+    var rawJsonDraft by remember { mutableStateOf("") }
+    var pendingRestoreFile by remember { mutableStateOf<String?>(null) }
+    var pendingRestoreRawJson by remember { mutableStateOf<String?>(null) }
 
     val fontScaleOptions = remember {
         listOf(
@@ -378,6 +412,197 @@ fun SettingsScreen(
                     }
                 }
             }
+
+            HorizontalDivider(thickness = HandadeulBorders.defaultWidth, color = extendedColors.divider)
+
+            // 4. 데이터 백업 · 내보내기 (Phase 3.4)
+            SettingsSection(title = "데이터 백업 · 내보내기") {
+                if (!backupStatusMessage.isNullOrBlank()) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(HandadeulRadii.md),
+                        color = if (backupStatusIsError) colorScheme.errorContainer else colorScheme.primaryContainer,
+                        tonalElevation = HandadeulElevation.flat,
+                        shadowElevation = HandadeulElevation.flat,
+                    ) {
+                        Text(
+                            text = backupStatusMessage,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (backupStatusIsError) {
+                                colorScheme.onErrorContainer
+                            } else {
+                                colorScheme.onPrimaryContainer
+                            },
+                            modifier = Modifier.padding(HandadeulSpacing.md),
+                        )
+                    }
+                }
+
+                HandadeulButton(
+                    text = "JSON 전체 백업 저장",
+                    onClick = onExportJsonBackup,
+                    variant = HandadeulButtonVariant.Confirm,
+                    compactShape = true,
+                )
+                HandadeulButton(
+                    text = "메모 · 설교 Markdown 내보내기",
+                    onClick = onExportMarkdownNotes,
+                    variant = HandadeulButtonVariant.Default,
+                    compactShape = true,
+                )
+                HandadeulButton(
+                    text = if (isRestoreExpanded) "복원 패널 접기" else "백업에서 복원",
+                    onClick = { isRestoreExpanded = !isRestoreExpanded },
+                    variant = HandadeulButtonVariant.Cancel,
+                    compactShape = true,
+                )
+
+                AnimatedVisibility(
+                    visible = isRestoreExpanded,
+                    enter = expandVertically(tween(220)) + fadeIn(tween(180)),
+                    exit = shrinkVertically(tween(200)) + fadeOut(tween(150)),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
+                    ) {
+                        if (savedBackupFiles.isNotEmpty()) {
+                            Text(
+                                text = "저장된 로컬 백업 (${savedBackupFiles.size})",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colorScheme.onSurfaceVariant,
+                            )
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(HandadeulRadii.md),
+                                color = colorScheme.surface,
+                                border = BorderStroke(HandadeulBorders.defaultWidth, colorScheme.outlineVariant),
+                                tonalElevation = HandadeulElevation.flat,
+                                shadowElevation = HandadeulElevation.flat,
+                            ) {
+                                Column {
+                                    savedBackupFiles.forEachIndexed { idx, fileName ->
+                                        if (idx > 0) {
+                                            HorizontalDivider(
+                                                thickness = HandadeulBorders.defaultWidth,
+                                                color = extendedColors.divider,
+                                            )
+                                        }
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .defaultMinSize(minHeight = HandadeulSizes.minTouchTarget)
+                                                .clickable { pendingRestoreFile = fileName }
+                                                .padding(horizontal = HandadeulSpacing.md, vertical = HandadeulSpacing.xs),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Text(
+                                                text = fileName,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            Text(
+                                                text = "복원",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colorScheme.primary,
+                                                modifier = Modifier.padding(start = HandadeulSpacing.sm),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = "JSON 텍스트 직접 붙여넣기",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colorScheme.onSurfaceVariant,
+                        )
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = HandadeulSizes.sermonNoteMinHeight),
+                            shape = RoundedCornerShape(HandadeulRadii.md),
+                            color = extendedColors.surfaceSubtle,
+                            tonalElevation = HandadeulElevation.flat,
+                            shadowElevation = HandadeulElevation.flat,
+                        ) {
+                            Box(modifier = Modifier.padding(HandadeulSpacing.md)) {
+                                if (rawJsonDraft.isEmpty()) {
+                                    Text(
+                                        text = "백업한 JSON 내용을 여기에 붙여넣으세요.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = extendedColors.textMuted,
+                                    )
+                                }
+                                BasicTextField(
+                                    value = rawJsonDraft,
+                                    onValueChange = { rawJsonDraft = it },
+                                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                        color = colorScheme.onSurface,
+                                    ),
+                                    cursorBrush = SolidColor(colorScheme.primary),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = HandadeulSizes.sermonNoteMinHeight),
+                                )
+                            }
+                        }
+                        val canPasteRestore = rawJsonDraft.trim().isNotEmpty()
+                        HandadeulButton(
+                            text = "붙여넣은 JSON으로 복원",
+                            onClick = { pendingRestoreRawJson = rawJsonDraft },
+                            variant = if (canPasteRestore) HandadeulButtonVariant.Confirm else HandadeulButtonVariant.Disabled,
+                            enabled = canPasteRestore,
+                            compactShape = true,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (pendingRestoreFile != null || pendingRestoreRawJson != null) {
+        HandadeulBottomSheet(
+            onDismissRequest = {
+                pendingRestoreFile = null
+                pendingRestoreRawJson = null
+            },
+            isFormSheet = true,
+            iconRes = Res.drawable.ic_delete_forever,
+            iconTint = colorScheme.error,
+            title = "현재 기록을 이 백업으로 덮어쓸까요?",
+        ) {
+            Text(
+                text = "복원을 진행하면 현재 저장된 북마크, 메모, 통독 기록, 설교 메타가 백업 시점으로 교체됩니다.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = colorScheme.onSurfaceVariant,
+            )
+            HandadeulSheetActionRow(
+                cancelText = "취소",
+                confirmText = "덮어쓰기 복원",
+                isDestructive = true,
+                onCancel = {
+                    pendingRestoreFile = null
+                    pendingRestoreRawJson = null
+                },
+                onConfirm = {
+                    val file = pendingRestoreFile
+                    val raw = pendingRestoreRawJson
+                    pendingRestoreFile = null
+                    pendingRestoreRawJson = null
+                    if (file != null) {
+                        onRestoreFromBackupFile(file)
+                    } else if (raw != null) {
+                        onRestoreFromRawJson(raw)
+                        rawJsonDraft = ""
+                    }
+                },
+            )
         }
     }
 }
@@ -449,15 +674,19 @@ private fun SettingsScreenDarkPreview() {
 
 private fun sampleLanguages() = listOf(
     LanguageInfo("ko", "한국어", "HANGUL", "CHOSEONG", false, "noto_serif_kr"),
-    LanguageInfo("mn", "Монгол хэл", "CYRILLIC", "ALPHABET", false, "noto_serif"),
     LanguageInfo("en", "English", "LATIN", "ALPHABET", false, "noto_serif"),
+    LanguageInfo("ja", "日本語", "CJK", "KANA", false, "noto_serif_jp"),
+    LanguageInfo("zh-Hant", "繁體中文", "HAN", "PINYIN", false, "noto_serif_tc"),
     LanguageInfo("zh-Hans", "简体中文", "HAN", "PINYIN", false, "noto_serif_sc"),
+    LanguageInfo("mn", "Монгол хэл", "CYRILLIC", "ALPHABET", false, "noto_serif"),
 )
 
 private fun sampleTranslations() = listOf(
     TranslationInfo("ko_krv", "ko", "개역개정", "개역", true, 1),
     TranslationInfo("ko_rnksv", "ko", "새번역", "새번", true, 1),
-    TranslationInfo("mn_mbs", "mn", "Ариун Библи (MBS)", "MBS", true, 1),
     TranslationInfo("en_web", "en", "World English Bible", "WEB", true, 1),
+    TranslationInfo("ja_kougo", "ja", "口語訳", "口語", true, 1),
+    TranslationInfo("zh_cuv_t", "zh-Hant", "和合本 (繁體)", "和繁", true, 1),
     TranslationInfo("zh_cuv_s", "zh-Hans", "和合本 (简体)", "CUV", true, 1),
+    TranslationInfo("mn_mbs", "mn", "Ариун Библи (MBS)", "MBS", true, 1),
 )

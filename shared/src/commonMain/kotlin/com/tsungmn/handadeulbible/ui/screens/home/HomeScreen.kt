@@ -189,7 +189,7 @@ private fun DailyVerseEditorialSection(
 ) {
     val scriptType = when (dailyVerse.languageCode) {
         "mn", "en" -> HandadeulScriptType.LATIN_CYRILLIC
-        "zh-Hans", "zh-Hant" -> HandadeulScriptType.CJK
+        "ja", "zh-Hans", "zh-Hant" -> HandadeulScriptType.CJK
         else -> HandadeulScriptType.HANGUL
     }
     val scriptureFont = rememberHandadeulScriptureFontFamily(scriptType)

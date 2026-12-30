@@ -1,5 +1,7 @@
 package com.tsungmn.handadeulbible.data.repository
 
+import com.tsungmn.handadeulbible.domain.backup.HandadeulBackupSnapshot
+import com.tsungmn.handadeulbible.domain.model.AppendixEntry
 import com.tsungmn.handadeulbible.domain.model.BibleBookInfo
 import com.tsungmn.handadeulbible.domain.model.BibleWindowTab
 import com.tsungmn.handadeulbible.domain.model.ChapterSermonLink
@@ -29,20 +31,24 @@ import com.tsungmn.handadeulbible.domain.repository.UserRepository
 class PreviewContentRepository : ContentRepository {
     override suspend fun getLanguages(): List<LanguageInfo> = listOf(
         LanguageInfo("ko", "한국어", "HANGUL", "CHOSEONG", false, "noto_serif_kr"),
-        LanguageInfo("mn", "Монгол хэл", "CYRILLIC", "ALPHABET", false, "noto_serif"),
         LanguageInfo("en", "English", "LATIN", "ALPHABET", false, "noto_serif"),
+        LanguageInfo("ja", "日本語", "CJK", "KANA", false, "noto_serif_jp"),
+        LanguageInfo("zh-Hant", "繁體中文", "HAN", "PINYIN", false, "noto_serif_tc"),
         LanguageInfo("zh-Hans", "简体中文", "HAN", "PINYIN", false, "noto_serif_sc"),
+        LanguageInfo("mn", "Монгол хэл", "CYRILLIC", "ALPHABET", false, "noto_serif"),
     )
 
     override suspend fun getTranslations(languageCode: String?): List<TranslationInfo> = listOf(
         TranslationInfo("ko_krv", "ko", "개역개정", "개역", true, 1),
         TranslationInfo("ko_krv_old", "ko", "개역한글", "한글", true, 1),
         TranslationInfo("ko_rnksv", "ko", "새번역", "새번", true, 1),
-        TranslationInfo("mn_mbs", "mn", "Ариун Библи (MBS)", "MBS", true, 1),
-        TranslationInfo("mn_2004", "mn", "Ариун Библи (2004)", "2004", true, 1),
         TranslationInfo("en_web", "en", "World English Bible", "WEB", true, 1),
         TranslationInfo("en_kjv", "en", "King James Version", "KJV", true, 1),
+        TranslationInfo("ja_kougo", "ja", "口語訳", "口語", true, 1),
+        TranslationInfo("zh_cuv_t", "zh-Hant", "和合本 (繁體)", "和繁", true, 1),
         TranslationInfo("zh_cuv_s", "zh-Hans", "和合本 (简体)", "CUV", true, 1),
+        TranslationInfo("mn_mbs", "mn", "Ариун Библи (MBS)", "MBS", true, 1),
+        TranslationInfo("mn_2004", "mn", "Ариун Библи (2004)", "2004", true, 1),
     ).let { all ->
         if (languageCode == null) all else all.filter { it.languageCode == languageCode }
     }
@@ -50,9 +56,11 @@ class PreviewContentRepository : ContentRepository {
     override suspend fun getLocalizedBooks(languageCode: String): List<BibleBookInfo> =
         com.tsungmn.handadeulbible.core.database.CanonicalBibleCatalog.books.map { b ->
             when (languageCode) {
-                "mn" -> BibleBookInfo(b.id, b.testament, b.chapters, languageCode, b.mnFull, b.mnShort, b.mnSort)
                 "en" -> BibleBookInfo(b.id, b.testament, b.chapters, languageCode, b.enFull, b.enShort, b.enSort)
+                "ja" -> BibleBookInfo(b.id, b.testament, b.chapters, languageCode, b.jaFull, b.jaShort, b.jaSort)
                 "zh-Hans" -> BibleBookInfo(b.id, b.testament, b.chapters, languageCode, b.zhFull, b.zhShort, b.zhSort)
+                "zh-Hant" -> BibleBookInfo(b.id, b.testament, b.chapters, languageCode, b.zhHantFull, b.zhHantShort, b.zhHantSort)
+                "mn" -> BibleBookInfo(b.id, b.testament, b.chapters, languageCode, b.mnFull, b.mnShort, b.mnSort)
                 else -> BibleBookInfo(b.id, b.testament, b.chapters, languageCode, b.koFull, b.koShort, b.koSort)
             }
         }
@@ -169,6 +177,35 @@ class PreviewContentRepository : ContentRepository {
             ),
         )
     } else null
+
+    override suspend fun getAppendixEntries(languageCode: String): List<AppendixEntry> = when (languageCode) {
+        "mn" -> listOf(
+            AppendixEntry("apostles_creed", "mn", "CREED", "Элч нарын итгэлийн тунхаг", "Би тэнгэр ба газрыг бүтээгч Төгс хүчит Эцэг Бурханд итгэнэ.", 1),
+            AppendixEntry("lords_prayer", "mn", "PRAYER", "Эзэний залбирал", "Тэнгэр дэх бидний Эцэг минь, Таны нэр ариунаар дуурсгагдаг.", 2),
+        )
+        "en" -> listOf(
+            AppendixEntry("apostles_creed", "en", "CREED", "Apostles' Creed", "I believe in God, the Father Almighty, Creator of heaven and earth.", 1),
+            AppendixEntry("lords_prayer", "en", "PRAYER", "The Lord's Prayer", "Our Father in heaven, hallowed be Your name.", 2),
+        )
+        "ja" -> listOf(
+            AppendixEntry("apostles_creed", "ja", "CREED", "使徒信条", "われは天地の造り主、全能の父なる神を信ず。", 1),
+            AppendixEntry("lords_prayer", "ja", "PRAYER", "主の祈り", "天にまします我らの父よ、願わくは御名をあがめさせたまえ。", 2),
+        )
+        "zh-Hans" -> listOf(
+            AppendixEntry("apostles_creed", "zh-Hans", "CREED", "使徒信经", "我信上帝，全能的父，创造天地的主。", 1),
+            AppendixEntry("lords_prayer", "zh-Hans", "PRAYER", "主祷文", "我们在天上的父，愿人都尊你的名为圣。", 2),
+        )
+        "zh-Hant" -> listOf(
+            AppendixEntry("apostles_creed", "zh-Hant", "CREED", "使徒信經", "我信上帝，全能的父，創造天地的主。", 1),
+            AppendixEntry("lords_prayer", "zh-Hant", "PRAYER", "主禱文", "我們在天上的父，願人都尊你的名為聖。", 2),
+        )
+        else -> listOf(
+            AppendixEntry("apostles_creed", "ko", "CREED", "사도신경", "전능하사 천지를 만드신 하나님 아버지를 내가 믿사오며...", 1),
+            AppendixEntry("lords_prayer", "ko", "PRAYER", "주기도문", "하늘에 계신 우리 아버지여 이름이 거룩히 여김을 받으시오며...", 2),
+            AppendixEntry("ten_commandments", "ko", "LAW", "십계명", "제1계명 너는 나 외에는 다른 신들을 네게 두지 말라\n제2계명 너를 위하여 새긴 우상을 만들지 말라", 3),
+            AppendixEntry("responsive_reading", "ko", "RESPONSIVE", "교독문", "인도자: 여호와는 나의 목자시니 내게 부족함이 없으리로다\n회중: 그가 나를 푸른 풀밭에 누이시며 쉴 만한 물 가로 인도하시는도다", 4),
+        )
+    }
 }
 
 class PreviewUserRepository : UserRepository {
@@ -245,4 +282,7 @@ class PreviewUserRepository : UserRepository {
         timestampMs: Long,
     ) = Unit
     override suspend fun updateReadingPlanAlarm(planId: String, enabled: Boolean, alarmTime: String?) = Unit
+    override suspend fun exportUserBackupSnapshot(exportedAtEpochMs: Long): HandadeulBackupSnapshot =
+        HandadeulBackupSnapshot(exportedAtEpochMs = exportedAtEpochMs)
+    override suspend fun restoreUserBackupSnapshot(snapshot: HandadeulBackupSnapshot) = Unit
 }

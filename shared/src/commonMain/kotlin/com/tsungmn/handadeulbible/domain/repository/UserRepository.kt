@@ -1,5 +1,6 @@
 package com.tsungmn.handadeulbible.domain.repository
 
+import com.tsungmn.handadeulbible.domain.backup.HandadeulBackupSnapshot
 import com.tsungmn.handadeulbible.domain.model.BibleWindowTab
 import com.tsungmn.handadeulbible.domain.model.ChapterSermonLink
 import com.tsungmn.handadeulbible.domain.model.HomeShortcutCounts
@@ -75,4 +76,8 @@ interface UserRepository {
         timestampMs: Long,
     )
     suspend fun updateReadingPlanAlarm(planId: String, enabled: Boolean, alarmTime: String?)
+
+    // Local JSON Backup & Atomic Restore (Phase 3.4)
+    suspend fun exportUserBackupSnapshot(exportedAtEpochMs: Long): HandadeulBackupSnapshot
+    suspend fun restoreUserBackupSnapshot(snapshot: HandadeulBackupSnapshot)
 }

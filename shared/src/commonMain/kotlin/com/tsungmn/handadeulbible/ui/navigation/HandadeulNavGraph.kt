@@ -53,8 +53,11 @@ import com.tsungmn.handadeulbible.core.audio.RecorderState
 import com.tsungmn.handadeulbible.core.audio.rememberMicrophonePermissionRequester
 import com.tsungmn.handadeulbible.core.di.HandadeulContainer
 import com.tsungmn.handadeulbible.core.platform.PlatformBackHandler
+import com.tsungmn.handadeulbible.core.platform.createPlatformBackupFileHandler
 import com.tsungmn.handadeulbible.domain.BibleCopyFormatSettings
 import com.tsungmn.handadeulbible.domain.UserPreferenceKeys
+import com.tsungmn.handadeulbible.domain.backup.HandadeulBackupCodec
+import com.tsungmn.handadeulbible.domain.backup.HandadeulMarkdownExporter
 import com.tsungmn.handadeulbible.domain.loadCopyFormatSettings
 import com.tsungmn.handadeulbible.domain.model.LanguageInfo
 import com.tsungmn.handadeulbible.domain.model.TranslationInfo
@@ -68,6 +71,8 @@ import com.tsungmn.handadeulbible.ui.components.HandadeulToastData
 import com.tsungmn.handadeulbible.ui.components.HandadeulToastHost
 import com.tsungmn.handadeulbible.ui.components.HandadeulTopBar
 import com.tsungmn.handadeulbible.ui.components.horizontalSafeDrawingPadding
+import com.tsungmn.handadeulbible.ui.screens.appendix.AppendixScreen
+import com.tsungmn.handadeulbible.ui.screens.appendix.AppendixViewModel
 import com.tsungmn.handadeulbible.ui.screens.bible.BibleActiveSheet
 import com.tsungmn.handadeulbible.ui.screens.bible.BibleBookIntroScreen
 import com.tsungmn.handadeulbible.ui.screens.bible.BibleMemoEditorScreen
@@ -100,6 +105,7 @@ import handadeul_bible.shared.generated.resources.Res
 import handadeul_bible.shared.generated.resources.ic_music_note
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import kotlin.time.Clock
 
 /**
  * Navigation Compose 타입 안전 라우트 정의
@@ -221,6 +227,16 @@ fun HandadeulAppShell(
             userRepository = repositories.user,
         )
     }
+    val appendixViewModel = viewModel(key = "appendix") {
+        AppendixViewModel(
+            contentRepository = repositories.content,
+            initialLanguageCode = appState.uiLanguageCode,
+        )
+    }
+    val backupHandler = remember { createPlatformBackupFileHandler() }
+    var savedBackupFiles by remember { mutableStateOf(backupHandler.listBackupFiles()) }
+    var backupStatusMessage by remember { mutableStateOf<String?>(null) }
+    var backupStatusIsError by remember { mutableStateOf(false) }
 
     val readingPlanUiState by readingPlanViewModel.uiState.collectAsState()
     val recorderSnapshot by recordingViewModel.recorderState.collectAsState()
@@ -961,15 +977,63 @@ fun HandadeulAppShell(
                 }
 
                 composable<HandadeulRoute.Appendix> {
-                    PlatformBackHandler(enabled = true) { navController.popBackStack() }
-                    AppendixShellScreen(
-                        scriptureScale = scriptureScale,
+                    val appendixUiState by appendixViewModel.uiState.collectAsState()
+                    AppendixScreen(
+                        uiState = appendixUiState,
+                        baseScriptureScale = scriptureScale,
+                        onSelectLanguage = appendixViewModel::selectLanguage,
+                        onSelectEntry = appendixViewModel::selectEntry,
+                        onDecreaseFontScale = appendixViewModel::decreaseFontScale,
+                        onIncreaseFontScale = appendixViewModel::increaseFontScale,
+                        onRetry = appendixViewModel::retry,
                         onNavigateBack = { navController.popBackStack() },
                     )
                 }
 
                 composable<HandadeulRoute.Settings> {
                     PlatformBackHandler(enabled = true) { navController.popBackStack() }
+                    LaunchedEffect(Unit) {
+                        savedBackupFiles = backupHandler.listBackupFiles()
+                    }
+                    fun applyRestoredJson(rawJson: String) {
+                        coroutineScope.launch {
+                            HandadeulBackupCodec.decodeJson(rawJson)
+                                .onSuccess { snapshot ->
+                                    runCatching {
+                                        repositories.user.restoreUserBackupSnapshot(snapshot)
+                                        val savedTheme = repositories.user.getPreference(UserPreferenceKeys.THEME_MODE)
+                                        val savedWorship = repositories.user.getPreference(UserPreferenceKeys.WORSHIP_MODE)
+                                        val savedScale = repositories.user.getPreference(UserPreferenceKeys.BASE_SCRIPTURE_SCALE)
+                                        val savedLang = repositories.user.getPreference(UserPreferenceKeys.UI_LANGUAGE_CODE)
+                                        appState = appState.copy(
+                                            themeMode = savedTheme?.let { name ->
+                                                HandadeulThemeMode.entries.firstOrNull { it.name == name }
+                                            } ?: appState.themeMode,
+                                            isWorshipMode = savedWorship?.toBooleanStrictOrNull() ?: appState.isWorshipMode,
+                                            baseScriptureScale = savedScale?.toFloatOrNull() ?: appState.baseScriptureScale,
+                                            uiLanguageCode = savedLang?.takeIf { it.isNotBlank() } ?: appState.uiLanguageCode,
+                                        )
+                                        copyFormatSettings = repositories.user.loadCopyFormatSettings()
+                                        bibleViewModel.updateCopyFormatSettings(copyFormatSettings)
+                                        homeViewModel.refresh()
+                                        bibleViewModel.retry()
+                                        recordingViewModel.refresh()
+                                        readingPlanViewModel.refresh()
+                                    }.onSuccess {
+                                        backupStatusIsError = false
+                                        backupStatusMessage = "백업 데이터를 복원했어요."
+                                    }.onFailure { err ->
+                                        backupStatusIsError = true
+                                        backupStatusMessage = err.message ?: "복원 중 오류가 발생했어요."
+                                    }
+                                }
+                                .onFailure { err ->
+                                    backupStatusIsError = true
+                                    backupStatusMessage = err.message ?: "올바른 백업 JSON 형식이 아닙니다."
+                                }
+                        }
+                    }
+
                     SettingsScreen(
                         currentThemeMode = appState.themeMode,
                         isWorshipMode = appState.isWorshipMode,
@@ -998,6 +1062,67 @@ fun HandadeulAppShell(
                         onUpdateCopyFormat = { updated ->
                             copyFormatSettings = updated
                             bibleViewModel.updateCopyFormatSettings(updated)
+                        },
+                        savedBackupFiles = savedBackupFiles,
+                        backupStatusMessage = backupStatusMessage,
+                        backupStatusIsError = backupStatusIsError,
+                        onExportJsonBackup = {
+                            coroutineScope.launch {
+                                val now = Clock.System.now().toEpochMilliseconds()
+                                val snapshot = repositories.user.exportUserBackupSnapshot(now)
+                                val jsonText = HandadeulBackupCodec.encodeJson(snapshot)
+                                val result = backupHandler.saveTextFile(
+                                    fileName = "handadeul_backup_$now.json",
+                                    content = jsonText,
+                                    mimeType = "application/json",
+                                )
+                                savedBackupFiles = backupHandler.listBackupFiles()
+                                backupStatusIsError = !result.success
+                                backupStatusMessage = result.message
+                                if (result.success) {
+                                    backupHandler.shareTextContent(
+                                        title = "한다들성경 JSON 백업",
+                                        content = jsonText,
+                                        mimeType = "application/json",
+                                    )
+                                }
+                            }
+                        },
+                        onRestoreFromBackupFile = { fileName ->
+                            backupHandler.readBackupFile(fileName)
+                                .onSuccess { content -> applyRestoredJson(content) }
+                                .onFailure { err ->
+                                    backupStatusIsError = true
+                                    backupStatusMessage = err.message ?: "백업 파일을 읽지 못했어요."
+                                }
+                        },
+                        onRestoreFromRawJson = ::applyRestoredJson,
+                        onExportMarkdownNotes = {
+                            coroutineScope.launch {
+                                val now = Clock.System.now().toEpochMilliseconds()
+                                val snapshot = repositories.user.exportUserBackupSnapshot(now)
+                                val books = repositories.content.getLocalizedBooks("ko")
+                                val bookMap = books.associate { it.bookId to it.fullName }
+                                val md = HandadeulMarkdownExporter.export(snapshot, bookMap)
+                                val result = backupHandler.saveTextFile(
+                                    fileName = "handadeul_notes_$now.md",
+                                    content = md,
+                                    mimeType = "text/markdown",
+                                )
+                                backupStatusIsError = !result.success
+                                backupStatusMessage = if (result.success) {
+                                    "Markdown 내보내기 파일을 저장했어요: ${result.fileName}"
+                                } else {
+                                    result.message
+                                }
+                                if (result.success) {
+                                    backupHandler.shareTextContent(
+                                        title = "한다들성경 메모 · 설교 내보내기",
+                                        content = md,
+                                        mimeType = "text/markdown",
+                                    )
+                                }
+                            }
                         },
                         onNavigateBack = { navController.popBackStack() },
                     )
@@ -1041,71 +1166,6 @@ private fun HymnShellScreen(
                 actionText = if (isMiniPlayerVisible) "미니 플레이어 재생 중" else "미니 플레이어 미리보기",
                 onActionClick = onStartSampleHymn,
             )
-        }
-    }
-}
-
-@Composable
-private fun AppendixShellScreen(
-    scriptureScale: Float,
-    onNavigateBack: () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .navigationBarsPadding(),
-    ) {
-        HandadeulTopBar(
-            title = "부록",
-            tintedBackground = true,
-            onNavigateBack = onNavigateBack,
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .horizontalSafeDrawingPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(
-                    start = HandadeulSpacing.screenHorizontal,
-                    end = HandadeulSpacing.screenHorizontal,
-                    top = HandadeulSpacing.screenHorizontal,
-                    bottom = HandadeulSpacing.xl,
-                ),
-            verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.md),
-        ) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(HandadeulRadii.lg),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(
-                    HandadeulBorders.defaultWidth,
-                    MaterialTheme.colorScheme.outlineVariant,
-                ),
-                tonalElevation = HandadeulElevation.flat,
-                shadowElevation = HandadeulElevation.flat,
-            ) {
-                Column(
-                    modifier = Modifier.padding(HandadeulSpacing.lg),
-                    verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
-                ) {
-                    Text(
-                        text = "사도신경",
-                        style = HandadeulTheme.scriptureTypography.scriptureTitle.copy(
-                            fontWeight = FontWeight.Normal,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = "전능하사 천지를 만드신 하나님 아버지를 내가 믿사오며 그 외아들 우리 주 예수 그리스도를 믿사오니...",
-                        style = HandadeulTheme.scriptureTypography.scriptureBody.copy(
-                            fontSize = HandadeulTheme.scriptureTypography.scriptureBody.fontSize * scriptureScale,
-                            lineHeight = HandadeulTheme.scriptureTypography.scriptureBody.lineHeight * scriptureScale,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-            }
         }
     }
 }

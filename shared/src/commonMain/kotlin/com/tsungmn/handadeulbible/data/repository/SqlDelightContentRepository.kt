@@ -1,6 +1,7 @@
 package com.tsungmn.handadeulbible.data.repository
 
 import com.tsungmn.handadeulbible.db.content.ContentDatabase
+import com.tsungmn.handadeulbible.domain.model.AppendixEntry
 import com.tsungmn.handadeulbible.domain.model.BibleBookInfo
 import com.tsungmn.handadeulbible.domain.model.BookIntroSection
 import com.tsungmn.handadeulbible.domain.model.BookIntroduction
@@ -31,7 +32,12 @@ class SqlDelightContentRepository(
                 isRtl = row.is_rtl != 0L,
                 defaultFontKey = row.default_font_key,
             )
-        }
+        }.sortedWith(
+            compareBy(
+                { PREFERRED_LANGUAGE_ORDER.indexOf(it.code).let { idx -> if (idx >= 0) idx else Int.MAX_VALUE } },
+                { it.code },
+            ),
+        )
 
     override suspend fun getTranslations(languageCode: String?): List<TranslationInfo> {
         val rows = if (languageCode == null) {
@@ -233,8 +239,21 @@ class SqlDelightContentRepository(
         )
     }
 
+    override suspend fun getAppendixEntries(languageCode: String): List<AppendixEntry> =
+        q.selectAppendixByLanguage(languageCode).executeAsList().map { row ->
+            AppendixEntry(
+                slug = row.slug,
+                languageCode = row.language_code,
+                category = row.category,
+                title = row.title,
+                body = row.body,
+                sortOrder = row.sort_order.toInt(),
+            )
+        }
+
     private companion object {
         val json = Json { ignoreUnknownKeys = true }
+        val PREFERRED_LANGUAGE_ORDER = listOf("ko", "en", "ja", "zh-Hant", "zh-Hans", "mn")
     }
 }
 

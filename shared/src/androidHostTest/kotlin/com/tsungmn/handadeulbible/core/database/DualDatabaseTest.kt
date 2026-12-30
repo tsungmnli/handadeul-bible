@@ -34,30 +34,41 @@ class DualDatabaseTest {
     }
 
     @Test
-    fun seederIsIdempotentAndLoadsFourLanguages() = runBlocking {
+    fun seederIsIdempotentAndLoadsSixLanguages(): Unit = runBlocking {
         val db = createContentDb()
         SampleContentSeeder.seedIfNeeded(db)
         SampleContentSeeder.seedIfNeeded(db)
 
         val repo = SqlDelightContentRepository(db)
-        val languages = repo.getLanguages().map { it.code }.toSet()
-        assertEquals(setOf("ko", "mn", "en", "zh-Hans"), languages)
+        val languages = repo.getLanguages()
+        assertEquals(listOf("ko", "en", "ja", "zh-Hant", "zh-Hans", "mn"), languages.map { it.code })
+        assertEquals("繁體中文", languages.first { it.code == "zh-Hant" }.nativeName)
 
         val translations = repo.getTranslations()
-        assertEquals(10, translations.size)
+        assertEquals(12, translations.size)
         assertEquals(3, translations.count { it.languageCode == "ko" })
-        assertEquals(2, translations.count { it.languageCode == "mn" })
         assertEquals(3, translations.count { it.languageCode == "en" })
+        assertEquals(1, translations.count { it.languageCode == "ja" })
         assertEquals(2, translations.count { it.languageCode == "zh-Hans" })
+        assertEquals(1, translations.count { it.languageCode == "zh-Hant" })
+        assertEquals(2, translations.count { it.languageCode == "mn" })
         val koBooks = repo.getLocalizedBooks("ko")
         assertEquals(66, koBooks.size)
         assertEquals(39, koBooks.count { it.testament == "OT" })
         assertEquals(27, koBooks.count { it.testament == "NT" })
         assertEquals(150, koBooks.first { it.bookId == 19 }.chapterCount)
-        assertEquals(66, repo.getLocalizedBooks("mn").size)
         assertEquals(66, repo.getLocalizedBooks("en").size)
+        assertEquals(66, repo.getLocalizedBooks("ja").size)
         assertEquals(66, repo.getLocalizedBooks("zh-Hans").size)
+        assertEquals(66, repo.getLocalizedBooks("zh-Hant").size)
+        assertEquals(66, repo.getLocalizedBooks("mn").size)
+        assertEquals("創世記", repo.getLocalizedBooks("ja").first().fullName)
+        assertEquals("創世記", repo.getLocalizedBooks("zh-Hant").first().fullName)
         assertEquals("Эхлэл", repo.getLocalizedBooks("mn").first().fullName)
+        assertNotNull(repo.getVerse("ja_kougo", bookId = 1, chapter = 1, verse = 1))
+        assertNotNull(repo.getVerse("ja_kougo", bookId = 20, chapter = 16, verse = 9))
+        assertNotNull(repo.getVerse("zh_cuv_t", bookId = 1, chapter = 1, verse = 1))
+        assertNotNull(repo.getVerse("zh_cuv_t", bookId = 20, chapter = 16, verse = 9))
     }
 
     @Test
@@ -474,5 +485,81 @@ class DualDatabaseTest {
 
         repo.deleteReadingPlan("plan_custom_1")
         assertTrue(repo.getAllReadingPlans().isEmpty())
+    }
+
+    @Test
+    fun appendixEntriesExistInAllFourLanguages() = runBlocking {
+        val db = createContentDb()
+        SampleContentSeeder.seedIfNeeded(db)
+        val repo = SqlDelightContentRepository(db)
+
+        val expectedSlugs = listOf("apostles_creed", "lords_prayer", "ten_commandments", "responsive_reading")
+        listOf("ko", "en", "ja", "zh-Hans", "zh-Hant", "mn").forEach { lang ->
+            val entries = repo.getAppendixEntries(lang)
+            assertEquals(expectedSlugs, entries.map { it.slug })
+        }
+    }
+
+    @Test
+    fun userBackupExportWipeAndRestoreRoundTripPreservesAllTables() = runBlocking {
+        val db = createUserDb()
+        val repo = SqlDelightUserRepository(db)
+
+        repo.setPreference("theme_mode", "DARK", 10L)
+        repo.toggleBookmark(1, 1, 1, enabled = true, timestampMs = 20L)
+        repo.setHighlight(1, 1, 2, colorKey = "mint", timestampMs = 30L)
+        repo.saveMemo("m_rt", 1, 1, 1, 3, "왕복 백업 메모", """{"version":1}""", 40L)
+        repo.saveBibleWindow(BibleWindowTab("w_rt", "주일", 1, 1, "ko_krv", "mn_mbs", 0, true, 50L))
+        repo.createReadingPlan(
+            ReadingPlanRecord(
+                id = "rp_rt",
+                title = "룻기 통독",
+                presetKey = "custom",
+                bookIds = listOf(8),
+                startDate = "2026-01-01",
+                endDate = "2026-01-04",
+                dailyChapters = 1,
+                alarmEnabled = true,
+                alarmTime = "07:00",
+                isActive = true,
+                createdAt = 60L,
+            ),
+        )
+        repo.setReadingChapterCompleted("rp_rt", 8, 1, completed = true, timestampMs = 70L)
+        repo.saveSermon(
+            SermonRecordingItem(
+                id = "s_rt",
+                title = "백업 설교",
+                speaker = "박목사님",
+                worshipType = WorshipType.SUNDAY,
+                audioPath = "/a.m4a",
+                durationMs = 120_000L,
+                recordedAt = 80L,
+                prayerRequest = "감사 기도",
+            ),
+        )
+        repo.addSermonPassage(SermonPassageRef("p_rt", "s_rt", 1, 1, 29, 1, chapterEnd = 2))
+        repo.saveSermonTimestamp(SermonTimestampItem("t_rt", "s_rt", 30_000L, "00:30", "서론", true, 90L))
+
+        val exported = repo.exportUserBackupSnapshot(exportedAtEpochMs = 100L)
+        val jsonText = com.tsungmn.handadeulbible.domain.backup.HandadeulBackupCodec.encodeJson(exported)
+
+        val freshDb = createUserDb()
+        val freshRepo = SqlDelightUserRepository(freshDb)
+        val decoded = com.tsungmn.handadeulbible.domain.backup.HandadeulBackupCodec.decodeJson(jsonText).getOrThrow()
+        freshRepo.restoreUserBackupSnapshot(decoded)
+
+        assertEquals("DARK", freshRepo.getPreference("theme_mode"))
+        assertEquals(setOf(1), freshRepo.getBookmarkedVerses(1, 1))
+        assertEquals(mapOf(2 to "mint"), freshRepo.getHighlightedVerses(1, 1))
+        assertEquals("왕복 백업 메모", freshRepo.getChapterMemos(1, 1).first().content)
+        assertEquals("""{"version":1}""", freshRepo.getChapterMemos(1, 1).first().drawingStrokesJson)
+        assertEquals(1, freshRepo.getBibleWindows().size)
+        assertEquals(1, freshRepo.getActiveReadingPlan()?.completed?.size)
+        val restoredSermon = freshRepo.getSermonDetail("s_rt")
+        assertNotNull(restoredSermon)
+        assertEquals("감사 기도", restoredSermon.sermon.prayerRequest)
+        assertEquals(2, restoredSermon.passages.first().chapterEnd)
+        assertEquals(1, restoredSermon.timestamps.size)
     }
 }

@@ -1,5 +1,6 @@
 package com.tsungmn.handadeulbible.domain.repository
 
+import com.tsungmn.handadeulbible.domain.model.AppendixEntry
 import com.tsungmn.handadeulbible.domain.model.BibleBookInfo
 import com.tsungmn.handadeulbible.domain.model.BookIntroduction
 import com.tsungmn.handadeulbible.domain.model.DailyVerse
@@ -58,6 +59,10 @@ interface ContentRepository {
         bookId: Int,
         languageCode: String,
     ): BookIntroduction?
+
+    suspend fun getAppendixEntries(
+        languageCode: String,
+    ): List<AppendixEntry>
 }
 
 /**

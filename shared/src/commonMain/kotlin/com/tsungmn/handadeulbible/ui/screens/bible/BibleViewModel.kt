@@ -1554,7 +1554,7 @@ class BibleViewModel(
 
     private fun scriptTypeFor(languageCode: String): HandadeulScriptType = when (languageCode) {
         "mn", "en" -> HandadeulScriptType.LATIN_CYRILLIC
-        "zh-Hans", "zh-Hant" -> HandadeulScriptType.CJK
+        "ja", "zh-Hans", "zh-Hant" -> HandadeulScriptType.CJK
         else -> HandadeulScriptType.HANGUL
     }
 
