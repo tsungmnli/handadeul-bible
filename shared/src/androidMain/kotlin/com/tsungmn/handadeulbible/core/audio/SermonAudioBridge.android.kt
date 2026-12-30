@@ -28,6 +28,14 @@ private const val MAX_WAVEFORM_BARS = 36
 private const val RECORDER_TICK_MS = 120L
 private const val PLAYER_TICK_MS = 200L
 
+private inline fun ignoreErrors(block: () -> Unit) {
+    try {
+        block()
+    } catch (_: Throwable) {
+        // Ignore teardown / state race errors during recorder & player lifecycle.
+    }
+}
+
 class AndroidSermonAudioRecorder(
     private val context: Context,
 ) : SermonAudioRecorder {
@@ -103,7 +111,7 @@ class AndroidSermonAudioRecorder(
         val recorder = mediaRecorder ?: return
         if (_state.value.state != RecorderState.RECORDING) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            runCatching {
+            ignoreErrors {
                 recorder.pause()
                 accumulatedMs += (SystemClock.elapsedRealtime() - segmentStartElapsedMs).coerceAtLeast(0L)
                 tickerJob?.cancel()
@@ -120,7 +128,7 @@ class AndroidSermonAudioRecorder(
         val recorder = mediaRecorder ?: return
         if (_state.value.state != RecorderState.PAUSED) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            runCatching {
+            ignoreErrors {
                 recorder.resume()
                 segmentStartElapsedMs = SystemClock.elapsedRealtime()
                 _state.value = _state.value.copy(state = RecorderState.RECORDING)
@@ -137,7 +145,7 @@ class AndroidSermonAudioRecorder(
             accumulatedMs
         }
         val path = outputFile?.absolutePath
-        runCatching { mediaRecorder?.stop() }
+        ignoreErrors { mediaRecorder?.stop() }
         releaseRecorder()
         SermonRecordingForegroundService.stop(context)
 
@@ -154,10 +162,10 @@ class AndroidSermonAudioRecorder(
 
     override fun cancel() {
         tickerJob?.cancel()
-        runCatching { mediaRecorder?.stop() }
+        ignoreErrors { mediaRecorder?.stop() }
         releaseRecorder()
         SermonRecordingForegroundService.stop(context)
-        runCatching { outputFile?.delete() }
+        ignoreErrors { outputFile?.delete() }
         outputFile = null
         accumulatedMs = 0L
         _state.value = RecordingSessionSnapshot()
@@ -183,8 +191,8 @@ class AndroidSermonAudioRecorder(
     }
 
     private fun releaseRecorder() {
-        runCatching { mediaRecorder?.reset() }
-        runCatching { mediaRecorder?.release() }
+        ignoreErrors { mediaRecorder?.reset() }
+        ignoreErrors { mediaRecorder?.release() }
         mediaRecorder = null
     }
 }
@@ -253,7 +261,7 @@ class AndroidSermonAudioPlayer : SermonAudioPlayer {
 
     override fun pause() {
         val player = mediaPlayer ?: return
-        runCatching {
+        ignoreErrors {
             if (player.isPlaying) {
                 player.pause()
                 tickerJob?.cancel()
@@ -267,7 +275,7 @@ class AndroidSermonAudioPlayer : SermonAudioPlayer {
 
     override fun resume() {
         val player = mediaPlayer ?: return
-        runCatching {
+        ignoreErrors {
             player.start()
             _state.value = _state.value.copy(isPlaying = true)
             startTicker()
@@ -280,7 +288,7 @@ class AndroidSermonAudioPlayer : SermonAudioPlayer {
             return
         }
         val clamped = positionMs.coerceIn(0L, player.duration.toLong().coerceAtLeast(0L))
-        runCatching {
+        ignoreErrors {
             player.seekTo(clamped.toInt())
             _state.value = _state.value.copy(positionMs = clamped)
         }
@@ -291,7 +299,7 @@ class AndroidSermonAudioPlayer : SermonAudioPlayer {
         _state.value = _state.value.copy(speed = safeSpeed)
         val player = mediaPlayer ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            runCatching {
+            ignoreErrors {
                 val wasPlaying = player.isPlaying
                 player.playbackParams = player.playbackParams.setSpeed(safeSpeed)
                 if (!wasPlaying) player.pause()
@@ -324,8 +332,8 @@ class AndroidSermonAudioPlayer : SermonAudioPlayer {
 
     private fun releasePlayer() {
         tickerJob?.cancel()
-        runCatching { mediaPlayer?.stop() }
-        runCatching { mediaPlayer?.release() }
+        ignoreErrors { mediaPlayer?.stop() }
+        ignoreErrors { mediaPlayer?.release() }
         mediaPlayer = null
     }
 }

@@ -6,8 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -37,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +60,8 @@ import com.tsungmn.handadeulbible.ui.components.HandadeulErrorState
 import com.tsungmn.handadeulbible.ui.components.HandadeulSheetActionRow
 import com.tsungmn.handadeulbible.ui.components.HandadeulSkeletonCard
 import com.tsungmn.handadeulbible.ui.components.HandadeulTextField
+import com.tsungmn.handadeulbible.ui.components.HandadeulToastData
+import com.tsungmn.handadeulbible.ui.components.HandadeulToastHost
 import com.tsungmn.handadeulbible.ui.components.HandadeulTopBar
 import com.tsungmn.handadeulbible.ui.components.LongCheckboxItem
 import com.tsungmn.handadeulbible.ui.components.LongRadioItem
@@ -80,16 +81,18 @@ import handadeul_bible.shared.generated.resources.ic_chevron_right
 import handadeul_bible.shared.generated.resources.ic_delete_forever
 import handadeul_bible.shared.generated.resources.ic_more_vert
 import handadeul_bible.shared.generated.resources.ic_swap_horiz
+import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.painterResource
 
 private val ALARM_TIME_PRESETS = listOf("06:30", "07:00", "08:00", "12:00", "21:00", "22:00")
+private val ALARM_TIME_REGEX = Regex("^([01]\\d|2[0-3]):[0-5]\\d$")
 
 /**
  * 성경 통독 메인 전체 페이지 (Phase 3.1 & 3.2)
  * - 미설정(Empty): 추천 프리셋 1탭 즉시 시작 + '직접 계획 만들기' 3단계 마법사 진입
  * - 진행중(Success): 진행률 히어로 카드, 오늘 읽을 분량(체크/성경 열기), 권별 진행 카드
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReadingPlanScreen(
     uiState: ReadingPlanUiState,
@@ -101,6 +104,7 @@ fun ReadingPlanScreen(
     onUpdateAlarm: (enabled: Boolean, timeHHmm: String?) -> Unit,
     onSwitchPlan: (String) -> Unit = {},
     onDeleteActivePlan: () -> Unit,
+    onClearSnackbar: () -> Unit = {},
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -125,13 +129,22 @@ fun ReadingPlanScreen(
     val successContent = (uiState as? ReadingPlanUiState.Success)?.content
     val activeData = successContent?.activePlan
     val allPlans = successContent?.allPlans.orEmpty()
+    val snackbarMessage = successContent?.snackbarMessage
 
-    Column(
+    LaunchedEffect(snackbarMessage) {
+        if (snackbarMessage != null) {
+            delay(2000L)
+            onClearSnackbar()
+        }
+    }
+
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(colorScheme.background)
             .navigationBarsPadding(),
     ) {
+    Column(modifier = Modifier.fillMaxSize()) {
         HandadeulTopBar(
             title = "성경 통독",
             onNavigateBack = onNavigateBack,
@@ -313,22 +326,28 @@ fun ReadingPlanScreen(
                 onCheckedChange = { alarmEnabled = it },
             )
             if (alarmEnabled) {
+                val isAlarmTimeValid = ALARM_TIME_REGEX.matches(alarmTime.trim())
                 Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs)) {
                     Text(
                         text = "빠른 시간 선택",
                         style = MaterialTheme.typography.labelLarge,
                         color = colorScheme.onSurfaceVariant,
                     )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
-                        verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+                    CompositionLocalProvider(
+                        LocalMinimumInteractiveComponentSize provides HandadeulSizes.noMinimumTouchSize,
                     ) {
-                        ALARM_TIME_PRESETS.forEach { preset ->
-                            ClipChip(
-                                text = preset,
-                                selected = alarmTime == preset,
-                                onClick = { alarmTime = preset },
-                            )
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            items(ALARM_TIME_PRESETS, key = { it }) { preset ->
+                                ClipChip(
+                                    text = preset,
+                                    selected = alarmTime == preset,
+                                    onClick = { alarmTime = preset },
+                                )
+                            }
                         }
                     }
                     HandadeulTextField(
@@ -336,14 +355,22 @@ fun ReadingPlanScreen(
                         onValueChange = { alarmTime = it },
                         label = "알림 시간 (HH:mm)",
                         placeholder = "07:00",
+                        isError = !isAlarmTimeValid,
+                        supportingText = if (!isAlarmTimeValid) {
+                            "00:00~23:59 형식으로 입력해 주세요."
+                        } else {
+                            null
+                        },
                         singleLine = true,
                         compact = true,
                     )
                 }
             }
+            val isConfirmValid = !alarmEnabled || ALARM_TIME_REGEX.matches(alarmTime.trim())
             HandadeulSheetActionRow(
                 cancelText = "취소",
                 confirmText = "저장",
+                confirmEnabled = isConfirmValid,
                 onCancel = { showAlarmSheet = false },
                 onConfirm = {
                     showAlarmSheet = false
@@ -400,6 +427,14 @@ fun ReadingPlanScreen(
                 },
             )
         }
+    }
+
+        HandadeulToastHost(
+            toast = snackbarMessage?.let { HandadeulToastData(message = it) },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(HandadeulSpacing.md),
+        )
     }
 }
 

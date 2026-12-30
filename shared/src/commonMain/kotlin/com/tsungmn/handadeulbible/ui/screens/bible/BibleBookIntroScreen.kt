@@ -3,24 +3,31 @@ package com.tsungmn.handadeulbible.ui.screens.bible
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import com.tsungmn.handadeulbible.core.platform.PlatformBackHandler
 import com.tsungmn.handadeulbible.domain.model.BookIntroSection
 import com.tsungmn.handadeulbible.domain.model.BookIntroduction
+import com.tsungmn.handadeulbible.domain.model.LanguageInfo
 import com.tsungmn.handadeulbible.ui.components.ClipChip
 import com.tsungmn.handadeulbible.ui.components.HandadeulEmptyState
 import com.tsungmn.handadeulbible.ui.components.HandadeulTopBar
 import com.tsungmn.handadeulbible.ui.components.horizontalSafeDrawingPadding
+import com.tsungmn.handadeulbible.ui.theme.HandadeulSizes
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSpacing
 import com.tsungmn.handadeulbible.ui.theme.HandadeulTheme
 
@@ -34,8 +41,11 @@ fun BibleBookIntroScreen(
     selectedLanguageCode: String,
     onSwitchLanguage: (String) -> Unit,
     onNavigateBack: () -> Unit,
+    availableLanguages: List<LanguageInfo> = defaultIntroLanguages(),
     modifier: Modifier = Modifier,
 ) {
+    PlatformBackHandler(enabled = true, onBack = onNavigateBack)
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -66,17 +76,22 @@ fun BibleBookIntroScreen(
                 color = HandadeulTheme.colors.textMuted,
             )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs)) {
-                ClipChip(
-                    text = "한국어",
-                    selected = selectedLanguageCode == "ko",
-                    onClick = { onSwitchLanguage("ko") },
-                )
-                ClipChip(
-                    text = "Монгол хэл",
-                    selected = selectedLanguageCode == "mn",
-                    onClick = { onSwitchLanguage("mn") },
-                )
+            CompositionLocalProvider(
+                LocalMinimumInteractiveComponentSize provides HandadeulSizes.noMinimumTouchSize,
+            ) {
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    items(availableLanguages, key = { it.code }) { lang ->
+                        ClipChip(
+                            text = lang.nativeName,
+                            selected = selectedLanguageCode == lang.code,
+                            onClick = { onSwitchLanguage(lang.code) },
+                        )
+                    }
+                }
             }
 
             if (introduction == null) {
@@ -109,6 +124,15 @@ fun BibleBookIntroScreen(
     }
 }
 
+private fun defaultIntroLanguages(): List<LanguageInfo> = listOf(
+    LanguageInfo("ko", "한국어", "HANGUL", "CHOSEONG", false, "noto_serif_kr"),
+    LanguageInfo("en", "English", "LATIN", "ALPHABET", false, "noto_serif"),
+    LanguageInfo("ja", "日本語", "CJK", "KANA", false, "noto_serif_jp"),
+    LanguageInfo("zh-Hant", "繁體中文", "HAN", "PINYIN", false, "noto_serif_tc"),
+    LanguageInfo("zh-Hans", "简体中文", "HAN", "PINYIN", false, "noto_serif_sc"),
+    LanguageInfo("mn", "Монгол хэл", "CYRILLIC", "ALPHABET", false, "noto_serif"),
+)
+
 @Preview
 @Composable
 private fun BibleBookIntroScreenLightPreview() {
@@ -129,6 +153,32 @@ private fun BibleBookIntroScreenLightPreview() {
                 ),
             ),
             selectedLanguageCode = "ko",
+            onSwitchLanguage = {},
+            onNavigateBack = {},
+        )
+    }
+}
+
+@Preview
+@Composable
+private fun BibleBookIntroScreenDarkMongolianPreview() {
+    HandadeulTheme(darkTheme = true) {
+        BibleBookIntroScreen(
+            bookName = "Номлогчийн үгс",
+            introduction = BookIntroduction(
+                bookId = 21,
+                languageCode = "mn",
+                title = "Номлогчийн үгсийг ойлгох",
+                sections = listOf(
+                    BookIntroSection(
+                        heading = "Амьдралын утга учрыг нээх ном",
+                        paragraphs = listOf(
+                            "Энэхүү ном нь хүн зөвхөн өөрийн хүчээр бус, Бурхантай харилцах харилцаагаараа жинхэнэ утга учрыг олдог болохыг харуулдаг.",
+                        ),
+                    ),
+                ),
+            ),
+            selectedLanguageCode = "mn",
             onSwitchLanguage = {},
             onNavigateBack = {},
         )

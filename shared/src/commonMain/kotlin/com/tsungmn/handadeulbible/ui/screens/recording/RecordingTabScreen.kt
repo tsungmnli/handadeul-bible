@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +54,8 @@ import com.tsungmn.handadeulbible.ui.components.HandadeulEmptyState
 import com.tsungmn.handadeulbible.ui.components.HandadeulErrorState
 import com.tsungmn.handadeulbible.ui.components.HandadeulSkeletonCard
 import com.tsungmn.handadeulbible.ui.components.HandadeulTextField
+import com.tsungmn.handadeulbible.ui.components.HandadeulToastData
+import com.tsungmn.handadeulbible.ui.components.HandadeulToastHost
 import com.tsungmn.handadeulbible.ui.components.HandadeulTopBar
 import com.tsungmn.handadeulbible.ui.components.horizontalSafeDrawingPadding
 import com.tsungmn.handadeulbible.ui.theme.HandadeulBorders
@@ -67,6 +70,7 @@ import handadeul_bible.shared.generated.resources.ic_close
 import handadeul_bible.shared.generated.resources.ic_graphic_eq
 import handadeul_bible.shared.generated.resources.ic_mic
 import handadeul_bible.shared.generated.resources.ic_search
+import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.painterResource
 
 /**
@@ -86,6 +90,7 @@ fun RecordingTabScreen(
     onStartRecording: () -> Unit,
     onOpenActiveRecording: () -> Unit,
     onOpenSermonDetail: (String) -> Unit,
+    onClearSnackbar: () -> Unit = {},
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -93,6 +98,14 @@ fun RecordingTabScreen(
     val extendedColors = HandadeulTheme.colors
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     var isSearchVisible by remember { mutableStateOf(false) }
+
+    val listSnackbarMessage = (uiState as? RecordingListUiState.Success)?.content?.snackbarMessage
+    LaunchedEffect(listSnackbarMessage) {
+        if (listSnackbarMessage != null) {
+            delay(2000L)
+            onClearSnackbar()
+        }
+    }
 
     val isRecordingLive = recorderSnapshot.state == RecorderState.RECORDING ||
         recorderSnapshot.state == RecorderState.PAUSED
@@ -345,6 +358,17 @@ fun RecordingTabScreen(
                 )
             }
         }
+
+        HandadeulToastHost(
+            toast = listSnackbarMessage?.let { HandadeulToastData(message = it) },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(
+                    start = HandadeulSpacing.md,
+                    end = HandadeulSpacing.md,
+                    bottom = HandadeulSizes.bottomBarHeight + navBarBottom + HandadeulSpacing.md,
+                ),
+        )
     }
 }
 

@@ -749,15 +749,6 @@ fun BibleScreen(
                             }
                         }
                     }
-
-                    // 스낵바 자동 해제
-                    val msg = content.snackbarMessage
-                    if (msg != null) {
-                        LaunchedEffect(msg) {
-                            kotlinx.coroutines.delay(2000L)
-                            onClearSnackbar()
-                        }
-                    }
                 }
             }
         }

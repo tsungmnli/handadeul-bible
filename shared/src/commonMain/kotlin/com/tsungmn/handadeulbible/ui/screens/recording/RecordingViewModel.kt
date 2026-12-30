@@ -159,6 +159,7 @@ class RecordingViewModel(
                     availableWorshipTypes = updatedTypes,
                     selectedWorshipType = nextSelected,
                     filteredSermons = filterSermons(listContent.sermons, nextSelected, listContent.searchQuery),
+                    snackbarMessage = "\"${type.label}\" 예배 종류를 삭제했어요.",
                 ),
             )
         }

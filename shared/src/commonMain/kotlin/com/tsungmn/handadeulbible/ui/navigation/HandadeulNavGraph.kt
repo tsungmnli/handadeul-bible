@@ -53,6 +53,7 @@ import com.tsungmn.handadeulbible.core.audio.RecorderState
 import com.tsungmn.handadeulbible.core.audio.rememberMicrophonePermissionRequester
 import com.tsungmn.handadeulbible.core.di.HandadeulContainer
 import com.tsungmn.handadeulbible.core.platform.PlatformBackHandler
+import com.tsungmn.handadeulbible.core.platform.PlatformKeepScreenOn
 import com.tsungmn.handadeulbible.core.platform.createPlatformBackupFileHandler
 import com.tsungmn.handadeulbible.domain.BibleCopyFormatSettings
 import com.tsungmn.handadeulbible.domain.UserPreferenceKeys
@@ -326,6 +327,8 @@ fun HandadeulAppShell(
         exitBackArmed = false
     }
 
+    PlatformKeepScreenOn(enabled = appState.isWorshipMode)
+
     HandadeulTheme(darkTheme = effectiveDark) {
         Surface(
             modifier = Modifier.fillMaxSize(),
@@ -547,6 +550,7 @@ fun HandadeulAppShell(
                                                 recordingViewModel.openSermonDetail(sermonId)
                                                 navController.navigate(HandadeulRoute.SermonDetail(sermonId))
                                             },
+                                            onClearSnackbar = recordingViewModel::clearListSnackbar,
                                             onRetry = recordingViewModel::refresh,
                                         )
                                     }
@@ -739,7 +743,6 @@ fun HandadeulAppShell(
                 }
 
                 composable<HandadeulRoute.BibleBookIntro> {
-                    PlatformBackHandler(enabled = true) { navController.popBackStack() }
                     val bibleUiState by bibleViewModel.uiState.collectAsState()
                     val success = (bibleUiState as? BibleUiState.Success)?.content
                     if (success != null) {
@@ -749,6 +752,7 @@ fun HandadeulAppShell(
                             selectedLanguageCode = success.introLanguageCode,
                             onSwitchLanguage = bibleViewModel::switchIntroLanguage,
                             onNavigateBack = { navController.popBackStack() },
+                            availableLanguages = availableLanguages,
                         )
                     } else {
                         HandadeulTopBar(
@@ -856,6 +860,7 @@ fun HandadeulAppShell(
                                 navController.popBackStack()
                             }
                         },
+                        onClearSnackbar = recordingViewModel::clearDetailSnackbar,
                         onRetry = { recordingViewModel.openSermonDetail(route.sermonId) },
                     )
                 }
@@ -947,6 +952,7 @@ fun HandadeulAppShell(
                                 homeViewModel.refresh()
                             }
                         },
+                        onClearSnackbar = readingPlanViewModel::clearSnackbar,
                         onRetry = { readingPlanViewModel.refresh() },
                     )
                 }
@@ -991,7 +997,6 @@ fun HandadeulAppShell(
                 }
 
                 composable<HandadeulRoute.Settings> {
-                    PlatformBackHandler(enabled = true) { navController.popBackStack() }
                     LaunchedEffect(Unit) {
                         savedBackupFiles = backupHandler.listBackupFiles()
                     }

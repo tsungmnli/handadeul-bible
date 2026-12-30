@@ -7,8 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -80,7 +78,7 @@ import org.jetbrains.compose.resources.painterResource
  * - 실시간 파형(Canvas) + 원탭 타임스탬프 북마크 + 한 줄 메모
  * - 취소 확인 시트 / 저장 폼 시트(설교자 최근 기록 자동완성 칩 + 예배 종류 선택)
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ActiveRecordingScreen(
     recorderSnapshot: RecordingSessionSnapshot,

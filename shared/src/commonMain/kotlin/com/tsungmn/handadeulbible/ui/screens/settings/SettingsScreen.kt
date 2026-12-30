@@ -20,16 +20,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +44,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import com.tsungmn.handadeulbible.core.platform.PlatformBackHandler
 import com.tsungmn.handadeulbible.domain.BibleCopyFormatSettings
 import com.tsungmn.handadeulbible.domain.BibleCopyFormatter
 import com.tsungmn.handadeulbible.domain.CopyReferencePosition
@@ -102,6 +107,16 @@ fun SettingsScreen(
     var rawJsonDraft by remember { mutableStateOf("") }
     var pendingRestoreFile by remember { mutableStateOf<String?>(null) }
     var pendingRestoreRawJson by remember { mutableStateOf<String?>(null) }
+
+    PlatformBackHandler(enabled = true) {
+        when {
+            pendingRestoreFile != null || pendingRestoreRawJson != null -> {
+                pendingRestoreFile = null
+                pendingRestoreRawJson = null
+            }
+            else -> onNavigateBack()
+        }
+    }
 
     val fontScaleOptions = remember {
         listOf(
@@ -172,26 +187,30 @@ fun SettingsScreen(
                     color = colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = HandadeulSpacing.xs),
                 )
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
-                    verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+                CompositionLocalProvider(
+                    LocalMinimumInteractiveComponentSize provides HandadeulSizes.noMinimumTouchSize,
                 ) {
-                    ClipChip(
-                        text = "시스템",
-                        selected = currentThemeMode == HandadeulThemeMode.SYSTEM,
-                        onClick = { onSelectThemeMode(HandadeulThemeMode.SYSTEM) },
-                    )
-                    ClipChip(
-                        text = "라이트",
-                        selected = currentThemeMode == HandadeulThemeMode.LIGHT,
-                        onClick = { onSelectThemeMode(HandadeulThemeMode.LIGHT) },
-                    )
-                    ClipChip(
-                        text = "다크",
-                        selected = currentThemeMode == HandadeulThemeMode.DARK,
-                        onClick = { onSelectThemeMode(HandadeulThemeMode.DARK) },
-                    )
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+                        verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+                    ) {
+                        ClipChip(
+                            text = "시스템",
+                            selected = currentThemeMode == HandadeulThemeMode.SYSTEM,
+                            onClick = { onSelectThemeMode(HandadeulThemeMode.SYSTEM) },
+                        )
+                        ClipChip(
+                            text = "라이트",
+                            selected = currentThemeMode == HandadeulThemeMode.LIGHT,
+                            onClick = { onSelectThemeMode(HandadeulThemeMode.LIGHT) },
+                        )
+                        ClipChip(
+                            text = "다크",
+                            selected = currentThemeMode == HandadeulThemeMode.DARK,
+                            onClick = { onSelectThemeMode(HandadeulThemeMode.DARK) },
+                        )
+                    }
                 }
 
                 Text(
@@ -200,17 +219,21 @@ fun SettingsScreen(
                     color = colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = HandadeulSpacing.xs),
                 )
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
-                    verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+                CompositionLocalProvider(
+                    LocalMinimumInteractiveComponentSize provides HandadeulSizes.noMinimumTouchSize,
                 ) {
-                    fontScaleOptions.forEach { (label, scale) ->
-                        ClipChip(
-                            text = label,
-                            selected = baseScriptureScale == scale,
-                            onClick = { onSelectBaseScriptureScale(scale) },
-                        )
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        items(fontScaleOptions, key = { it.first }) { (label, scale) ->
+                            ClipChip(
+                                text = label,
+                                selected = baseScriptureScale == scale,
+                                onClick = { onSelectBaseScriptureScale(scale) },
+                            )
+                        }
                     }
                 }
             }
@@ -224,24 +247,28 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.labelLarge,
                     color = colorScheme.onSurfaceVariant,
                 )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
-                    verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+                CompositionLocalProvider(
+                    LocalMinimumInteractiveComponentSize provides HandadeulSizes.noMinimumTouchSize,
                 ) {
-                    ClipChip(
-                        text = "전체 (창세기)",
-                        selected = !copyFormatSettings.useShortBookName,
-                        onClick = {
-                            onUpdateCopyFormat(copyFormatSettings.copy(useShortBookName = false))
-                        },
-                    )
-                    ClipChip(
-                        text = "약어 (창)",
-                        selected = copyFormatSettings.useShortBookName,
-                        onClick = {
-                            onUpdateCopyFormat(copyFormatSettings.copy(useShortBookName = true))
-                        },
-                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+                        verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+                    ) {
+                        ClipChip(
+                            text = "전체 (창세기)",
+                            selected = !copyFormatSettings.useShortBookName,
+                            onClick = {
+                                onUpdateCopyFormat(copyFormatSettings.copy(useShortBookName = false))
+                            },
+                        )
+                        ClipChip(
+                            text = "약어 (창)",
+                            selected = copyFormatSettings.useShortBookName,
+                            onClick = {
+                                onUpdateCopyFormat(copyFormatSettings.copy(useShortBookName = true))
+                            },
+                        )
+                    }
                 }
 
                 Text(
@@ -250,37 +277,41 @@ fun SettingsScreen(
                     color = colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = HandadeulSpacing.xs),
                 )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
-                    verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+                CompositionLocalProvider(
+                    LocalMinimumInteractiveComponentSize provides HandadeulSizes.noMinimumTouchSize,
                 ) {
-                    ClipChip(
-                        text = "상단",
-                        selected = copyFormatSettings.referencePosition == CopyReferencePosition.TOP,
-                        onClick = {
-                            onUpdateCopyFormat(
-                                copyFormatSettings.copy(referencePosition = CopyReferencePosition.TOP),
-                            )
-                        },
-                    )
-                    ClipChip(
-                        text = "하단",
-                        selected = copyFormatSettings.referencePosition == CopyReferencePosition.BOTTOM,
-                        onClick = {
-                            onUpdateCopyFormat(
-                                copyFormatSettings.copy(referencePosition = CopyReferencePosition.BOTTOM),
-                            )
-                        },
-                    )
-                    ClipChip(
-                        text = "생략",
-                        selected = copyFormatSettings.referencePosition == CopyReferencePosition.NONE,
-                        onClick = {
-                            onUpdateCopyFormat(
-                                copyFormatSettings.copy(referencePosition = CopyReferencePosition.NONE),
-                            )
-                        },
-                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+                        verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+                    ) {
+                        ClipChip(
+                            text = "상단",
+                            selected = copyFormatSettings.referencePosition == CopyReferencePosition.TOP,
+                            onClick = {
+                                onUpdateCopyFormat(
+                                    copyFormatSettings.copy(referencePosition = CopyReferencePosition.TOP),
+                                )
+                            },
+                        )
+                        ClipChip(
+                            text = "하단",
+                            selected = copyFormatSettings.referencePosition == CopyReferencePosition.BOTTOM,
+                            onClick = {
+                                onUpdateCopyFormat(
+                                    copyFormatSettings.copy(referencePosition = CopyReferencePosition.BOTTOM),
+                                )
+                            },
+                        )
+                        ClipChip(
+                            text = "생략",
+                            selected = copyFormatSettings.referencePosition == CopyReferencePosition.NONE,
+                            onClick = {
+                                onUpdateCopyFormat(
+                                    copyFormatSettings.copy(referencePosition = CopyReferencePosition.NONE),
+                                )
+                            },
+                        )
+                    }
                 }
 
                 LongCheckboxItem(
@@ -334,16 +365,21 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.labelLarge,
                     color = colorScheme.onSurfaceVariant,
                 )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
-                    verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+                CompositionLocalProvider(
+                    LocalMinimumInteractiveComponentSize provides HandadeulSizes.noMinimumTouchSize,
                 ) {
-                    availableLanguages.forEach { lang ->
-                        ClipChip(
-                            text = lang.nativeName,
-                            selected = uiLanguageCode == lang.code,
-                            onClick = { onSelectUiLanguage(lang.code) },
-                        )
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        items(availableLanguages, key = { it.code }) { lang ->
+                            ClipChip(
+                                text = lang.nativeName,
+                                selected = uiLanguageCode == lang.code,
+                                onClick = { onSelectUiLanguage(lang.code) },
+                            )
+                        }
                     }
                 }
 

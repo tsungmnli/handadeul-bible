@@ -39,6 +39,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,6 +72,8 @@ import com.tsungmn.handadeulbible.ui.components.HandadeulErrorState
 import com.tsungmn.handadeulbible.ui.components.HandadeulSheetActionRow
 import com.tsungmn.handadeulbible.ui.components.HandadeulSkeletonCard
 import com.tsungmn.handadeulbible.ui.components.HandadeulTextField
+import com.tsungmn.handadeulbible.ui.components.HandadeulToastData
+import com.tsungmn.handadeulbible.ui.components.HandadeulToastHost
 import com.tsungmn.handadeulbible.ui.components.horizontalSafeDrawingPadding
 import com.tsungmn.handadeulbible.ui.theme.HandadeulBorders
 import com.tsungmn.handadeulbible.ui.theme.HandadeulElevation
@@ -91,6 +94,7 @@ import handadeul_bible.shared.generated.resources.ic_more_vert
 import handadeul_bible.shared.generated.resources.ic_pause
 import handadeul_bible.shared.generated.resources.ic_play_arrow
 import handadeul_bible.shared.generated.resources.ic_replay_10
+import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.painterResource
 
 /**
@@ -123,6 +127,7 @@ fun SermonDetailScreen(
     onRemoveCustomWorshipType: (WorshipType) -> Unit = {},
     onUpdateNotes: (applicationNote: String, prayerRequest: String) -> Unit,
     onDeleteSermon: () -> Unit,
+    onClearSnackbar: () -> Unit = {},
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -139,6 +144,14 @@ fun SermonDetailScreen(
 
     var applicationDraft by remember(sermon?.id) { mutableStateOf(sermon?.applicationNote.orEmpty()) }
     var prayerDraft by remember(sermon?.id) { mutableStateOf(sermon?.prayerRequest.orEmpty()) }
+    val detailSnackbarMessage = successState?.snackbarMessage
+
+    LaunchedEffect(detailSnackbarMessage) {
+        if (detailSnackbarMessage != null) {
+            delay(2000L)
+            onClearSnackbar()
+        }
+    }
 
     fun saveNotesAndExit() {
         if (sermon != null && (applicationDraft != sermon.applicationNote.orEmpty() || prayerDraft != sermon.prayerRequest.orEmpty())) {
@@ -156,13 +169,14 @@ fun SermonDetailScreen(
         }
     }
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(colorScheme.background)
             .navigationBarsPadding()
             .imePadding(),
     ) {
+    Column(modifier = Modifier.fillMaxSize()) {
         // 상단 헤더
         Row(
             modifier = Modifier
@@ -972,6 +986,14 @@ fun SermonDetailScreen(
                 }
             }
         }
+    }
+
+        HandadeulToastHost(
+            toast = detailSnackbarMessage?.let { HandadeulToastData(message = it) },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(HandadeulSpacing.md),
+        )
     }
 }
 
