@@ -204,6 +204,53 @@ upsertReadingProgress:
 INSERT OR REPLACE INTO reading_progress_chapters(plan_id, book_id, chapter, completed_at)
 VALUES (?, ?, ?, ?);
 
+deleteReadingProgress:
+DELETE FROM reading_progress_chapters
+WHERE plan_id = ? AND book_id = ? AND chapter = ?;
+
+selectAllReadingPlans:
+SELECT id, title, preset_key, start_date, end_date, daily_chapters, alarm_enabled, alarm_time, is_active, created_at
+FROM reading_plans
+ORDER BY is_active DESC, created_at DESC;
+
+deactivateAllReadingPlans:
+UPDATE reading_plans
+SET is_active = 0;
+
+setActiveReadingPlan:
+UPDATE reading_plans
+SET is_active = 1
+WHERE id = ?;
+
+deleteReadingPlanById:
+DELETE FROM reading_plans
+WHERE id = ?;
+
+updateReadingPlanAlarm:
+UPDATE reading_plans
+SET alarm_enabled = ?, alarm_time = ?
+WHERE id = ?;
+
+upsertReadingPlanBook:
+INSERT OR REPLACE INTO reading_plan_books(plan_id, book_id, sort_order)
+VALUES (?, ?, ?);
+
+deleteReadingPlanBooks:
+DELETE FROM reading_plan_books
+WHERE plan_id = ?;
+
+selectReadingPlanBooks:
+SELECT book_id
+FROM reading_plan_books
+WHERE plan_id = ?
+ORDER BY sort_order ASC;
+
+selectCompletedChaptersForPlan:
+SELECT book_id, chapter, completed_at
+FROM reading_progress_chapters
+WHERE plan_id = ?
+ORDER BY book_id ASC, chapter ASC;
+
 -- Sermon summary
 selectLatestSermon:
 SELECT id, title, speaker, worship_type, source_lang, audio_path, duration_ms, recorded_at,
@@ -224,7 +271,9 @@ INSERT OR REPLACE INTO sermon_passages(id, sermon_id, book_id, chapter, chapter_
 VALUES (?, ?, ?, ?, ?, ?, ?);
 
 selectSermonsForChapter:
-SELECT DISTINCT s.id, s.title, s.speaker, s.worship_type, s.recorded_at, s.duration_ms
+SELECT s.id, s.title, s.speaker, s.worship_type, s.recorded_at, s.duration_ms,
+       p.chapter AS passage_chapter, p.chapter_end AS passage_chapter_end,
+       p.verse_start AS passage_verse_start, p.verse_end AS passage_verse_end
 FROM sermon_recordings s
 JOIN sermon_passages p ON p.sermon_id = s.id
 WHERE p.book_id = :bookId AND :chapter BETWEEN p.chapter AND COALESCE(p.chapter_end, p.chapter)

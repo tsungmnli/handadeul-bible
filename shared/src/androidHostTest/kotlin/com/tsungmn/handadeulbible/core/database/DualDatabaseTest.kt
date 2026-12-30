@@ -7,6 +7,7 @@ import com.tsungmn.handadeulbible.db.content.ContentDatabase
 import com.tsungmn.handadeulbible.db.user.UserDatabase
 import com.tsungmn.handadeulbible.domain.loadCustomWorshipTypes
 import com.tsungmn.handadeulbible.domain.model.BibleWindowTab
+import com.tsungmn.handadeulbible.domain.model.ReadingPlanRecord
 import com.tsungmn.handadeulbible.domain.model.SermonPassageRef
 import com.tsungmn.handadeulbible.domain.model.SermonRecordingItem
 import com.tsungmn.handadeulbible.domain.model.SermonTimestampItem
@@ -313,6 +314,13 @@ class DualDatabaseTest {
         repo.saveCustomWorshipTypes(customTypes, updatedAtEpochMs = 1010L)
         assertEquals(listOf("수요예배", "청년예배"), repo.loadCustomWorshipTypes().map { it.label })
 
+        val afterSingleRemoval = customTypes.filterNot { it.label == "수요예배" }
+        repo.saveCustomWorshipTypes(afterSingleRemoval, updatedAtEpochMs = 1020L)
+        assertEquals(listOf("청년예배"), repo.loadCustomWorshipTypes().map { it.label })
+
+        repo.saveCustomWorshipTypes(emptyList(), updatedAtEpochMs = 1030L)
+        assertTrue(repo.loadCustomWorshipTypes().isEmpty())
+
         val all = repo.getAllSermons()
         assertEquals(1, all.size)
         assertEquals("창조와 안식", all.first().title)
@@ -335,6 +343,13 @@ class DualDatabaseTest {
         assertEquals(1, ch2Links.size)
         assertEquals("창조와 안식", ch1Links.first().title)
         assertEquals(240_000L, ch1Links.first().durationMs)
+        assertEquals(1, ch1Links.first().chapterStart)
+        assertEquals(2, ch1Links.first().chapterEnd)
+        assertEquals(29, ch1Links.first().verseStart)
+        assertEquals(1, ch1Links.first().verseEnd)
+        assertEquals(29, ch1Links.first().anchorVerseIn(1))
+        assertEquals(1, ch2Links.first().anchorVerseIn(2))
+        assertEquals("1:29~2:1", ch1Links.first().rangeLabel(1))
         assertEquals(1L, db.userSchemaQueries.countSermonsForChapter(bookId = 1L, chapter = 2L).executeAsOne())
 
         repo.saveSermonTimestamp(
@@ -417,5 +432,47 @@ class DualDatabaseTest {
         val links = db.userSchemaQueries.selectSermonsForChapter(bookId = 1L, chapter = 1L).executeAsList()
         assertEquals(1, links.size)
         assertEquals("기존 설교", links.first().title)
+    }
+
+    @Test
+    fun readingPlanCrudProgressAlarmAndCascadeDeleteWork() = runBlocking {
+        val db = createUserDb()
+        val repo = SqlDelightUserRepository(db)
+
+        val plan = ReadingPlanRecord(
+            id = "plan_custom_1",
+            title = "룻기 4일 통독",
+            presetKey = "custom",
+            bookIds = listOf(8),
+            startDate = "2026-01-01",
+            endDate = "2026-01-04",
+            dailyChapters = 1,
+            alarmEnabled = false,
+            alarmTime = null,
+            isActive = true,
+            createdAt = 100L,
+        )
+        repo.createReadingPlan(plan)
+
+        val summary = repo.getActiveReadingPlanSummary()
+        assertNotNull(summary)
+        assertEquals(4, summary.targetChapters)
+        assertEquals(0, summary.completedChapters)
+
+        repo.setReadingChapterCompleted("plan_custom_1", bookId = 8, chapter = 1, completed = true, timestampMs = 200L)
+        assertEquals(1, repo.getActiveReadingPlanSummary()?.completedChapters)
+
+        repo.updateReadingPlanAlarm("plan_custom_1", enabled = true, alarmTime = "07:30")
+        val reloaded = repo.getActiveReadingPlan()
+        assertNotNull(reloaded)
+        assertEquals(true, reloaded.alarmEnabled)
+        assertEquals("07:30", reloaded.alarmTime)
+        assertEquals(1, reloaded.completed.size)
+
+        repo.setReadingChapterCompleted("plan_custom_1", bookId = 8, chapter = 1, completed = false, timestampMs = 210L)
+        assertEquals(0, repo.getActiveReadingPlan()?.completed?.size)
+
+        repo.deleteReadingPlan("plan_custom_1")
+        assertTrue(repo.getAllReadingPlans().isEmpty())
     }
 }

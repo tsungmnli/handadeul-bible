@@ -80,6 +80,10 @@ import com.tsungmn.handadeulbible.ui.screens.bible.BibleViewModel
 import com.tsungmn.handadeulbible.ui.screens.bible.SplitPaneTarget
 import com.tsungmn.handadeulbible.ui.screens.home.HomeScreen
 import com.tsungmn.handadeulbible.ui.screens.home.HomeViewModel
+import com.tsungmn.handadeulbible.ui.screens.readingplan.ReadingPlanScreen
+import com.tsungmn.handadeulbible.ui.screens.readingplan.ReadingPlanUiState
+import com.tsungmn.handadeulbible.ui.screens.readingplan.ReadingPlanViewModel
+import com.tsungmn.handadeulbible.ui.screens.readingplan.ReadingPlanWizardScreen
 import com.tsungmn.handadeulbible.ui.screens.recording.ActiveRecordingScreen
 import com.tsungmn.handadeulbible.ui.screens.recording.RecordingListUiState
 import com.tsungmn.handadeulbible.ui.screens.recording.RecordingTabScreen
@@ -142,6 +146,12 @@ sealed interface HandadeulRoute {
     data object Appendix : HandadeulRoute
 
     @Serializable
+    data object ReadingPlan : HandadeulRoute
+
+    @Serializable
+    data object ReadingPlanWizard : HandadeulRoute
+
+    @Serializable
     data object Settings : HandadeulRoute
 }
 
@@ -167,6 +177,8 @@ fun HandadeulRoute.toTabOrNull(): HandadeulTab? = when (this) {
     HandadeulRoute.ActiveRecording,
     is HandadeulRoute.SermonDetail,
     is HandadeulRoute.BiblePassagePicker,
+    HandadeulRoute.ReadingPlan,
+    HandadeulRoute.ReadingPlanWizard,
     -> null
 }
 
@@ -203,7 +215,14 @@ fun HandadeulAppShell(
             userRepository = repositories.user,
         )
     }
+    val readingPlanViewModel = viewModel(key = "readingPlan") {
+        ReadingPlanViewModel(
+            contentRepository = repositories.content,
+            userRepository = repositories.user,
+        )
+    }
 
+    val readingPlanUiState by readingPlanViewModel.uiState.collectAsState()
     val recorderSnapshot by recordingViewModel.recorderState.collectAsState()
     val playbackSnapshot by recordingViewModel.playbackState.collectAsState()
     val recordingListState by recordingViewModel.listUiState.collectAsState()
@@ -380,7 +399,10 @@ fun HandadeulAppShell(
                                                 )
                                                 navigateToTab(HandadeulTab.BIBLE)
                                             },
-                                            onOpenReadingPlan = { navigateToTab(HandadeulTab.BIBLE) },
+                                            onOpenReadingPlan = {
+                                                readingPlanViewModel.refresh()
+                                                navController.navigate(HandadeulRoute.ReadingPlan)
+                                            },
                                             onStartRecording = ::startZeroFrictionRecording,
                                             onOpenRecentSermon = { sermonId ->
                                                 recordingViewModel.openSermonDetail(sermonId)
@@ -468,6 +490,27 @@ fun HandadeulAppShell(
                                             onSwapSplitPanes = bibleViewModel::swapSplitPanes,
                                             onAutoScrollActiveChanged = { isBibleAutoScrolling = it },
                                             stopAutoScrollSignal = stopAutoScrollSignal,
+                                            readingPlanStatus = remember(
+                                                readingPlanUiState,
+                                                bibleSuccess?.currentBook?.bookId,
+                                                bibleSuccess?.chapter,
+                                            ) {
+                                                val s = bibleSuccess
+                                                if (s != null) {
+                                                    readingPlanViewModel.statusForBibleChapter(s.currentBook.bookId, s.chapter)
+                                                } else {
+                                                    null
+                                                }
+                                            },
+                                            onToggleReadingPlanChapter = { bookId, chapter ->
+                                                readingPlanViewModel.toggleChapterCompleted(bookId, chapter) {
+                                                    homeViewModel.refresh()
+                                                }
+                                            },
+                                            onOpenReadingPlan = {
+                                                readingPlanViewModel.refresh()
+                                                navController.navigate(HandadeulRoute.ReadingPlan)
+                                            },
                                             onRetry = bibleViewModel::retry,
                                         )
                                     }
@@ -479,6 +522,7 @@ fun HandadeulAppShell(
                                             onSelectWorshipType = recordingViewModel::selectWorshipFilter,
                                             onSearchQueryChange = recordingViewModel::onSearchQueryChanged,
                                             onAddCustomWorshipType = recordingViewModel::addCustomWorshipType,
+                                            onRemoveCustomWorshipType = recordingViewModel::removeCustomWorshipType,
                                             onStartRecording = ::startZeroFrictionRecording,
                                             onOpenActiveRecording = {
                                                 navController.navigate(HandadeulRoute.ActiveRecording)
@@ -734,6 +778,7 @@ fun HandadeulAppShell(
                         recentSpeakers = speakers,
                         availableWorshipTypes = worshipTypes,
                         onAddCustomWorshipType = recordingViewModel::addCustomWorshipType,
+                        onRemoveCustomWorshipType = recordingViewModel::removeCustomWorshipType,
                         onMinimize = { navController.popBackStack() },
                         onRequestPermissionAgain = requestMicPermission,
                         onTogglePauseResume = recordingViewModel::togglePauseResumeRecording,
@@ -786,6 +831,7 @@ fun HandadeulAppShell(
                         },
                         onUpdateMetadata = recordingViewModel::updateSermonMetadata,
                         onAddCustomWorshipType = recordingViewModel::addCustomWorshipType,
+                        onRemoveCustomWorshipType = recordingViewModel::removeCustomWorshipType,
                         onUpdateNotes = recordingViewModel::updateSermonNotes,
                         onDeleteSermon = {
                             recordingViewModel.deleteOpenSermon {
@@ -850,6 +896,68 @@ fun HandadeulAppShell(
                             onNavigateBack = { navController.popBackStack() },
                         )
                     }
+                }
+
+                composable<HandadeulRoute.ReadingPlan> {
+                    ReadingPlanScreen(
+                        uiState = readingPlanUiState,
+                        onNavigateBack = { navController.popBackStack() },
+                        onStartPreset = { preset ->
+                            readingPlanViewModel.startPresetPlan(preset) {
+                                homeViewModel.refresh()
+                            }
+                        },
+                        onOpenWizard = { navController.navigate(HandadeulRoute.ReadingPlanWizard) },
+                        onToggleChapterCompleted = { bookId, chapter ->
+                            readingPlanViewModel.toggleChapterCompleted(bookId, chapter) {
+                                homeViewModel.refresh()
+                            }
+                        },
+                        onOpenChapterInBible = { bookId, chapter ->
+                            bibleViewModel.openPassage(bookId, chapter, null)
+                            navController.popBackStack()
+                            navigateToTab(HandadeulTab.BIBLE)
+                        },
+                        onUpdateAlarm = { enabled, time ->
+                            readingPlanViewModel.updateAlarm(enabled, time)
+                        },
+                        onSwitchPlan = { planId ->
+                            readingPlanViewModel.switchActivePlan(planId) {
+                                homeViewModel.refresh()
+                            }
+                        },
+                        onDeleteActivePlan = {
+                            readingPlanViewModel.deleteActivePlan {
+                                homeViewModel.refresh()
+                            }
+                        },
+                        onRetry = { readingPlanViewModel.refresh() },
+                    )
+                }
+
+                composable<HandadeulRoute.ReadingPlanWizard> {
+                    val books = (readingPlanUiState as? ReadingPlanUiState.Success)
+                        ?.content?.availableBooks
+                        ?: (bibleViewModel.uiState.collectAsState().value as? BibleUiState.Success)
+                            ?.content?.availableBooks.orEmpty()
+                    ReadingPlanWizardScreen(
+                        availableBooks = books,
+                        onNavigateBack = { navController.popBackStack() },
+                        onCreatePlan = { title, bookIds, durationDays, dailyChapters, alarmEnabled, alarmTime, startDateIso ->
+                            readingPlanViewModel.createCustomPlan(
+                                title = title,
+                                bookIds = bookIds,
+                                durationDays = durationDays,
+                                dailyChapters = dailyChapters,
+                                alarmEnabled = alarmEnabled,
+                                alarmTime = alarmTime,
+                                startDateIso = startDateIso,
+                            ) {
+                                homeViewModel.refresh()
+                                navController.popBackStack()
+                            }
+                        },
+                    )
                 }
 
                 composable<HandadeulRoute.Appendix> {

@@ -3,6 +3,7 @@ package com.tsungmn.handadeulbible.domain.repository
 import com.tsungmn.handadeulbible.domain.model.BibleWindowTab
 import com.tsungmn.handadeulbible.domain.model.ChapterSermonLink
 import com.tsungmn.handadeulbible.domain.model.HomeShortcutCounts
+import com.tsungmn.handadeulbible.domain.model.ReadingPlanRecord
 import com.tsungmn.handadeulbible.domain.model.ReadingPlanSummary
 import com.tsungmn.handadeulbible.domain.model.RecentSermonSummary
 import com.tsungmn.handadeulbible.domain.model.SermonDetailData
@@ -59,4 +60,19 @@ interface UserRepository {
     suspend fun saveSermonTimestamp(timestamp: SermonTimestampItem)
     suspend fun deleteSermonTimestamp(timestampId: String)
     suspend fun getSermonsForChapter(bookId: Int, chapter: Int): List<ChapterSermonLink>
+
+    // Reading Plans (Phase 3.1 & 3.2)
+    suspend fun getAllReadingPlans(): List<ReadingPlanRecord>
+    suspend fun getActiveReadingPlan(): ReadingPlanRecord?
+    suspend fun createReadingPlan(plan: ReadingPlanRecord)
+    suspend fun setActiveReadingPlan(planId: String)
+    suspend fun deleteReadingPlan(planId: String)
+    suspend fun setReadingChapterCompleted(
+        planId: String,
+        bookId: Int,
+        chapter: Int,
+        completed: Boolean,
+        timestampMs: Long,
+    )
+    suspend fun updateReadingPlanAlarm(planId: String, enabled: Boolean, alarmTime: String?)
 }

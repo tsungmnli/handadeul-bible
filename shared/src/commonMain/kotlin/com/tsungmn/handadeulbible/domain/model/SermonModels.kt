@@ -92,7 +92,33 @@ data class ChapterSermonLink(
     val worshipType: WorshipType,
     val recordedAt: Long,
     val durationMs: Long,
-)
+    val chapterStart: Int = 1,
+    val chapterEnd: Int? = null,
+    val verseStart: Int? = null,
+    val verseEnd: Int? = null,
+) {
+    fun anchorVerseIn(viewingChapter: Int): Int? = when {
+        verseStart == null -> null
+        viewingChapter > chapterStart -> 1
+        else -> verseStart
+    }
+
+    fun rangeLabel(viewingChapter: Int): String {
+        val resolvedEndChapter = chapterEnd?.takeIf { it != chapterStart }
+        return when {
+            resolvedEndChapter != null && verseStart != null && verseEnd != null ->
+                "$chapterStart:$verseStart~$resolvedEndChapter:$verseEnd"
+            resolvedEndChapter != null ->
+                "${chapterStart}~${resolvedEndChapter}장"
+            verseStart == null ->
+                "${viewingChapter}장 전체"
+            verseEnd == null || verseEnd == verseStart ->
+                "${verseStart}절"
+            else ->
+                "${verseStart}~${verseEnd}절"
+        }
+    }
+}
 
 @Immutable
 data class SermonDetailData(

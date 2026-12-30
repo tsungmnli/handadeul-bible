@@ -71,6 +71,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import com.tsungmn.handadeulbible.domain.model.BibleBookInfo
 import com.tsungmn.handadeulbible.domain.model.BibleWindowTab
+import com.tsungmn.handadeulbible.domain.model.ChapterSermonLink
 import com.tsungmn.handadeulbible.domain.model.TranslationInfo
 import com.tsungmn.handadeulbible.ui.components.VerseBlock
 import com.tsungmn.handadeulbible.ui.components.VerseSelectionMode
@@ -444,6 +445,7 @@ fun BibleSplitScreenLayout(
     onDecreaseFont: () -> Unit,
     onIncreaseFont: () -> Unit,
     onOpenMemoForVerse: (SplitPaneTarget, Int) -> Unit,
+    onOpenRelatedSermons: (List<ChapterSermonLink>) -> Unit = {},
     onExitSplit: (keepPane: SplitPaneTarget) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -654,6 +656,7 @@ fun BibleSplitScreenLayout(
                         onOpenSearch = { onOpenSearchForPane(SplitPaneTarget.PRIMARY) },
                         onOpenTranslations = { onOpenTranslationsForPane(SplitPaneTarget.PRIMARY) },
                         onOpenMemoForVerse = { v -> onOpenMemoForVerse(SplitPaneTarget.PRIMARY, v) },
+                        onOpenRelatedSermons = onOpenRelatedSermons,
                         modifier = Modifier
                             .weight(clampedRatio)
                             .fillMaxHeight()
@@ -702,6 +705,7 @@ fun BibleSplitScreenLayout(
                         onOpenSearch = { onOpenSearchForPane(SplitPaneTarget.SECONDARY) },
                         onOpenTranslations = { onOpenTranslationsForPane(SplitPaneTarget.SECONDARY) },
                         onOpenMemoForVerse = { v -> onOpenMemoForVerse(SplitPaneTarget.SECONDARY, v) },
+                        onOpenRelatedSermons = onOpenRelatedSermons,
                         modifier = Modifier
                             .weight(1f - clampedRatio)
                             .fillMaxHeight()
@@ -745,6 +749,7 @@ fun BibleSplitScreenLayout(
                         onOpenSearch = { onOpenSearchForPane(SplitPaneTarget.PRIMARY) },
                         onOpenTranslations = { onOpenTranslationsForPane(SplitPaneTarget.PRIMARY) },
                         onOpenMemoForVerse = { v -> onOpenMemoForVerse(SplitPaneTarget.PRIMARY, v) },
+                        onOpenRelatedSermons = onOpenRelatedSermons,
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(clampedRatio)
@@ -793,6 +798,7 @@ fun BibleSplitScreenLayout(
                         onOpenSearch = { onOpenSearchForPane(SplitPaneTarget.SECONDARY) },
                         onOpenTranslations = { onOpenTranslationsForPane(SplitPaneTarget.SECONDARY) },
                         onOpenMemoForVerse = { v -> onOpenMemoForVerse(SplitPaneTarget.SECONDARY, v) },
+                        onOpenRelatedSermons = onOpenRelatedSermons,
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f - clampedRatio)
@@ -980,6 +986,7 @@ private fun BibleSplitPane(
     onOpenSearch: () -> Unit,
     onOpenTranslations: () -> Unit,
     onOpenMemoForVerse: (Int) -> Unit,
+    onOpenRelatedSermons: (List<ChapterSermonLink>) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -1173,6 +1180,16 @@ private fun BibleSplitPane(
 
             val paneSelectionActive = selectedVerses.isNotEmpty() && selectionPane == paneTarget
             val anySelectionActive = selectedVerses.isNotEmpty()
+            val availableVerseNumbers = remember(pane.verses) {
+                pane.verses.map { it.verseNumber }.toSet()
+            }
+            val sermonsByAnchor = remember(pane.chapterSermons, pane.chapter, availableVerseNumbers) {
+                groupChapterSermonsByAnchor(
+                    sermons = pane.chapterSermons,
+                    viewingChapter = pane.chapter,
+                    availableVerseNumbers = availableVerseNumbers,
+                )
+            }
 
             LazyColumn(
                 modifier = Modifier
@@ -1192,40 +1209,76 @@ private fun BibleSplitPane(
                 ),
                 verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xxs),
             ) {
+                val chapterWideSermons = sermonsByAnchor[null]
+                if (!chapterWideSermons.isNullOrEmpty()) {
+                    item(key = "${pane.windowId}_chapter_wide_sermons") {
+                        BibleSermonRangeHeader(
+                            sermons = chapterWideSermons,
+                            viewingChapter = pane.chapter,
+                            onClick = {
+                                onFocus()
+                                onOpenRelatedSermons(chapterWideSermons)
+                            },
+                            modifier = Modifier.padding(
+                                horizontal = HandadeulSpacing.sm,
+                                vertical = HandadeulSpacing.xxs,
+                            ),
+                        )
+                    }
+                }
+
                 items(pane.verses, key = { "${pane.windowId}_${it.verseNumber}" }) { verse ->
                     val mode = when {
                         !paneSelectionActive -> VerseSelectionMode.None
                         verse.verseNumber in selectedVerses -> VerseSelectionMode.Selected
                         else -> VerseSelectionMode.Unselected
                     }
-                    VerseBlock(
-                        verseNumber = verse.verseNumber,
-                        primaryText = verse.primaryText,
-                        secondaryText = verse.secondaryText,
-                        primaryScriptType = verse.primaryScriptType,
-                        secondaryScriptType = verse.secondaryScriptType,
-                        selectionMode = mode,
-                        isBookmarked = verse.isBookmarked,
-                        highlightColorKey = verse.highlightColorKey,
-                        memoCount = verse.memoCount,
-                        memoGroupPosition = verse.memoGroupPosition,
-                        hasVisualMedia = verse.hasVisualMedia,
-                        relatedSermonCount = verse.relatedSermonCount,
-                        fontScaleMultiplier = fontScaleMultiplier,
-                        onClick = {
-                            if (paneSelectionActive) {
-                                onToggleVerseSelection(verse.verseNumber)
-                            } else {
-                                if (anySelectionActive) onClearOtherSelection()
+                    val anchorSermons = sermonsByAnchor[verse.verseNumber]
+                    Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xxs)) {
+                        if (!anchorSermons.isNullOrEmpty()) {
+                            BibleSermonRangeHeader(
+                                sermons = anchorSermons,
+                                viewingChapter = pane.chapter,
+                                onClick = {
+                                    onFocus()
+                                    onOpenRelatedSermons(anchorSermons)
+                                },
+                                modifier = Modifier.padding(
+                                    start = HandadeulSpacing.sm,
+                                    end = HandadeulSpacing.sm,
+                                    top = HandadeulSpacing.xs,
+                                ),
+                            )
+                        }
+                        VerseBlock(
+                            verseNumber = verse.verseNumber,
+                            primaryText = verse.primaryText,
+                            secondaryText = verse.secondaryText,
+                            primaryScriptType = verse.primaryScriptType,
+                            secondaryScriptType = verse.secondaryScriptType,
+                            selectionMode = mode,
+                            isBookmarked = verse.isBookmarked,
+                            highlightColorKey = verse.highlightColorKey,
+                            memoCount = verse.memoCount,
+                            memoGroupPosition = verse.memoGroupPosition,
+                            hasVisualMedia = verse.hasVisualMedia,
+                            relatedSermonCount = verse.relatedSermonCount,
+                            fontScaleMultiplier = fontScaleMultiplier,
+                            onClick = {
+                                if (paneSelectionActive) {
+                                    onToggleVerseSelection(verse.verseNumber)
+                                } else {
+                                    if (anySelectionActive) onClearOtherSelection()
+                                    onFocus()
+                                }
+                            },
+                            onLongClick = { onToggleVerseSelection(verse.verseNumber) },
+                            onMemoClick = {
                                 onFocus()
-                            }
-                        },
-                        onLongClick = { onToggleVerseSelection(verse.verseNumber) },
-                        onMemoClick = {
-                            onFocus()
-                            onOpenMemoForVerse(verse.verseNumber)
-                        },
-                    )
+                                onOpenMemoForVerse(verse.verseNumber)
+                            },
+                        )
+                    }
                 }
             }
         }

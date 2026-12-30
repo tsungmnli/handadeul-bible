@@ -88,6 +88,7 @@ fun ActiveRecordingScreen(
     recentSpeakers: List<String>,
     availableWorshipTypes: List<WorshipType> = WorshipType.DEFAULTS,
     onAddCustomWorshipType: (String) -> WorshipType? = { null },
+    onRemoveCustomWorshipType: (WorshipType) -> Unit = {},
     onMinimize: () -> Unit,
     onRequestPermissionAgain: () -> Unit,
     onTogglePauseResume: () -> Unit,
@@ -434,6 +435,7 @@ fun ActiveRecordingScreen(
                         if (selected != null) saveWorshipType = selected
                     },
                     onAddCustomType = onAddCustomWorshipType,
+                    onRemoveCustomType = onRemoveCustomWorshipType,
                 )
             }
 

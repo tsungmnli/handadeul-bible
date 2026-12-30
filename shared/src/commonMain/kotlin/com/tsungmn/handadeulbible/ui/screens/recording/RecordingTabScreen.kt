@@ -82,6 +82,7 @@ fun RecordingTabScreen(
     onSelectWorshipType: (WorshipType?) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onAddCustomWorshipType: (String) -> WorshipType? = { null },
+    onRemoveCustomWorshipType: (WorshipType) -> Unit = {},
     onStartRecording: () -> Unit,
     onOpenActiveRecording: () -> Unit,
     onOpenSermonDetail: (String) -> Unit,
@@ -246,6 +247,7 @@ fun RecordingTabScreen(
                         includeAllOption = true,
                         onSelect = onSelectWorshipType,
                         onAddCustomType = onAddCustomWorshipType,
+                        onRemoveCustomType = onRemoveCustomWorshipType,
                         contentPadding = PaddingValues(
                             horizontal = HandadeulSpacing.screenHorizontal,
                             vertical = HandadeulSpacing.xs,

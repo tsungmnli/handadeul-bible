@@ -458,6 +458,8 @@ object HandadeulSizes {
     val passageChipHeight: Dp = 34.dp
     val passageChipRemoveWidth: Dp = 32.dp
     val timestampComposerMinHeight: Dp = 44.dp
+    val readingPlanBookCardWidth: Dp = 144.dp
+    val calendarDayCellSize: Dp = 40.dp
 }
 
 object HandadeulRadii {

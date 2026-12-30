@@ -53,6 +53,7 @@ data class BiblePaneContent(
     val availableChapters: List<Int>,
     val verses: List<BibleVerseUiModel>,
     val memos: List<VerseMemoItem>,
+    val chapterSermons: List<ChapterSermonLink> = emptyList(),
 )
 
 @Immutable

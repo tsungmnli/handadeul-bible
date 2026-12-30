@@ -144,5 +144,7 @@ class DesignSystemTest {
         assertNull(HandadeulRoute.ActiveRecording.toTabOrNull())
         assertNull(HandadeulRoute.SermonDetail("s1").toTabOrNull())
         assertNull(HandadeulRoute.BiblePassagePicker("s1").toTabOrNull())
+        assertNull(HandadeulRoute.ReadingPlan.toTabOrNull())
+        assertNull(HandadeulRoute.ReadingPlanWizard.toTabOrNull())
     }
 }

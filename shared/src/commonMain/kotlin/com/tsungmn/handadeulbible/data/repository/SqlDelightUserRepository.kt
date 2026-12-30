@@ -4,6 +4,9 @@ import com.tsungmn.handadeulbible.db.user.UserDatabase
 import com.tsungmn.handadeulbible.domain.model.BibleWindowTab
 import com.tsungmn.handadeulbible.domain.model.ChapterSermonLink
 import com.tsungmn.handadeulbible.domain.model.HomeShortcutCounts
+import com.tsungmn.handadeulbible.domain.model.ReadingChapterProgress
+import com.tsungmn.handadeulbible.domain.model.ReadingPlanCalculator
+import com.tsungmn.handadeulbible.domain.model.ReadingPlanRecord
 import com.tsungmn.handadeulbible.domain.model.ReadingPlanSummary
 import com.tsungmn.handadeulbible.domain.model.RecentSermonSummary
 import com.tsungmn.handadeulbible.domain.model.SermonDetailData
@@ -23,18 +26,23 @@ class SqlDelightUserRepository(
     override suspend fun getActiveReadingPlanSummary(): ReadingPlanSummary? {
         val plan = q.selectActiveReadingPlan().executeAsOneOrNull() ?: return null
         val completed = q.countCompletedChaptersForPlan(plan.id).executeAsOne().toInt()
-        val estimatedTotal = when (plan.preset_key) {
-            "year_1" -> 1189
-            "nt_90" -> 260
-            "ps_prov_30" -> 181
-            else -> (plan.daily_chapters.toInt() * 30).coerceAtLeast(completed.coerceAtLeast(1))
+        val storedBookIds = q.selectReadingPlanBooks(plan.id).executeAsList().map { it.toInt() }
+        val targetChapters = if (storedBookIds.isNotEmpty()) {
+            ReadingPlanCalculator.totalChapters(storedBookIds)
+        } else {
+            when (plan.preset_key) {
+                "year_1" -> 1189
+                "nt_90" -> 260
+                "ps_prov_30" -> 181
+                else -> (plan.daily_chapters.toInt() * 30).coerceAtLeast(completed.coerceAtLeast(1))
+            }
         }
         return ReadingPlanSummary(
             id = plan.id,
             title = plan.title,
             dailyChapters = plan.daily_chapters.toInt(),
             completedChapters = completed,
-            targetChapters = estimatedTotal,
+            targetChapters = targetChapters,
             startDate = plan.start_date,
             endDate = plan.end_date,
         )
@@ -356,6 +364,103 @@ class SqlDelightUserRepository(
                 worshipType = WorshipType.fromCode(row.worship_type),
                 recordedAt = row.recorded_at,
                 durationMs = row.duration_ms,
+                chapterStart = row.passage_chapter.toInt(),
+                chapterEnd = row.passage_chapter_end?.toInt(),
+                verseStart = row.passage_verse_start?.toInt(),
+                verseEnd = row.passage_verse_end?.toInt(),
             )
         }
+
+    override suspend fun getAllReadingPlans(): List<ReadingPlanRecord> =
+        q.selectAllReadingPlans().executeAsList().map { row ->
+            val storedBookIds = q.selectReadingPlanBooks(row.id).executeAsList().map { it.toInt() }
+            val resolvedBookIds = storedBookIds.ifEmpty {
+                ReadingPlanCalculator.defaultBookIdsForPreset(row.preset_key)
+            }
+            val completed = q.selectCompletedChaptersForPlan(row.id).executeAsList().map { c ->
+                ReadingChapterProgress(
+                    bookId = c.book_id.toInt(),
+                    chapter = c.chapter.toInt(),
+                    completedAtEpochMs = c.completed_at,
+                )
+            }
+            ReadingPlanRecord(
+                id = row.id,
+                title = row.title,
+                presetKey = row.preset_key,
+                bookIds = resolvedBookIds,
+                startDate = row.start_date,
+                endDate = row.end_date,
+                dailyChapters = row.daily_chapters.toInt(),
+                alarmEnabled = row.alarm_enabled != 0L,
+                alarmTime = row.alarm_time,
+                isActive = row.is_active != 0L,
+                createdAt = row.created_at,
+                completed = completed,
+            )
+        }
+
+    override suspend fun getActiveReadingPlan(): ReadingPlanRecord? =
+        getAllReadingPlans().firstOrNull { it.isActive }
+
+    override suspend fun createReadingPlan(plan: ReadingPlanRecord) {
+        database.transaction {
+            if (plan.isActive) {
+                q.deactivateAllReadingPlans()
+            }
+            q.upsertReadingPlan(
+                id = plan.id,
+                title = plan.title,
+                preset_key = plan.presetKey,
+                start_date = plan.startDate,
+                end_date = plan.endDate,
+                daily_chapters = plan.dailyChapters.toLong(),
+                alarm_enabled = if (plan.alarmEnabled) 1L else 0L,
+                alarm_time = plan.alarmTime,
+                is_active = if (plan.isActive) 1L else 0L,
+                created_at = plan.createdAt,
+            )
+            q.deleteReadingPlanBooks(plan.id)
+            plan.bookIds.distinct().forEachIndexed { index, bookId ->
+                q.upsertReadingPlanBook(
+                    plan_id = plan.id,
+                    book_id = bookId.toLong(),
+                    sort_order = index.toLong(),
+                )
+            }
+        }
+    }
+
+    override suspend fun setActiveReadingPlan(planId: String) {
+        database.transaction {
+            q.deactivateAllReadingPlans()
+            q.setActiveReadingPlan(planId)
+        }
+    }
+
+    override suspend fun deleteReadingPlan(planId: String) {
+        q.deleteReadingPlanById(planId)
+    }
+
+    override suspend fun setReadingChapterCompleted(
+        planId: String,
+        bookId: Int,
+        chapter: Int,
+        completed: Boolean,
+        timestampMs: Long,
+    ) {
+        if (completed) {
+            q.upsertReadingProgress(planId, bookId.toLong(), chapter.toLong(), timestampMs)
+        } else {
+            q.deleteReadingProgress(planId, bookId.toLong(), chapter.toLong())
+        }
+    }
+
+    override suspend fun updateReadingPlanAlarm(planId: String, enabled: Boolean, alarmTime: String?) {
+        q.updateReadingPlanAlarm(
+            alarm_enabled = if (enabled) 1L else 0L,
+            alarm_time = alarmTime,
+            id = planId,
+        )
+    }
 }

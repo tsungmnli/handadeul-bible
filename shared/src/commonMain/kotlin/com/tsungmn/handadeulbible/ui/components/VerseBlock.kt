@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,10 +31,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -155,7 +158,7 @@ fun VerseBlock(
         lineHeight = scriptureTypography.scriptureSecondary.lineHeight * safeScale,
     )
 
-    val hasFooterBadges = isBookmarked || memoCount > 0 || hasVisualMedia || relatedSermonCount > 0
+    val hasFooterBadges = memoCount > 0 || hasVisualMedia || relatedSermonCount > 0
 
     Surface(
         modifier = modifier
@@ -340,16 +343,22 @@ private fun VerseMetaBadge(
     val bgColor = if (emphasize) colorScheme.primaryContainer else HandadeulTheme.colors.surfaceSubtle
 
     if (onClick != null) {
-        Surface(
-            onClick = onClick,
-            shape = HandadeulRadii.Chip,
-            color = bgColor,
-            contentColor = contentColor,
-            tonalElevation = HandadeulElevation.flat,
-            shadowElevation = HandadeulElevation.flat,
-            modifier = Modifier.semantics { role = Role.Button },
+        CompositionLocalProvider(
+            LocalMinimumInteractiveComponentSize provides HandadeulSizes.noMinimumTouchSize,
         ) {
-            VerseMetaBadgeContent(iconRes = iconRes, label = label, contentColor = contentColor)
+            Surface(
+                onClick = onClick,
+                shape = HandadeulRadii.Chip,
+                color = bgColor,
+                contentColor = contentColor,
+                tonalElevation = HandadeulElevation.flat,
+                shadowElevation = HandadeulElevation.flat,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = HandadeulSizes.compactPillMinHeight)
+                    .semantics { role = Role.Button },
+            ) {
+                VerseMetaBadgeContent(iconRes = iconRes, label = label, contentColor = contentColor)
+            }
         }
     } else {
         Surface(
@@ -358,6 +367,7 @@ private fun VerseMetaBadge(
             contentColor = contentColor,
             tonalElevation = HandadeulElevation.flat,
             shadowElevation = HandadeulElevation.flat,
+            modifier = Modifier.defaultMinSize(minHeight = HandadeulSizes.compactPillMinHeight),
         ) {
             VerseMetaBadgeContent(iconRes = iconRes, label = label, contentColor = contentColor)
         }

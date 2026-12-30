@@ -157,7 +157,7 @@ class BibleViewModel(
                 val memos = userRepository.getChapterMemos(currentBook.bookId, chapter)
                 val mediaAttachments = contentRepository.getChapterMediaAttachments(currentBook.bookId, chapter)
                 val chapterSermons = userRepository.getSermonsForChapter(currentBook.bookId, chapter)
-                val relatedSermonCount = chapterSermons.size
+                val relatedSermonCount = chapterSermons.map { it.id }.distinct().size
                 val bookIntro = contentRepository.getBookIntroduction(currentBook.bookId, primary.languageCode)
                     ?: contentRepository.getBookIntroduction(currentBook.bookId, "ko")
 
@@ -1352,7 +1352,8 @@ class BibleViewModel(
         val highlights = userRepository.getHighlightedVerses(book.bookId, window.chapter)
         val memos = userRepository.getChapterMemos(book.bookId, window.chapter)
         val media = contentRepository.getChapterMediaAttachments(book.bookId, window.chapter)
-        val sermonCount = userRepository.getRelatedSermonCount(book.bookId, window.chapter)
+        val paneSermons = userRepository.getSermonsForChapter(book.bookId, window.chapter)
+        val sermonCount = paneSermons.map { it.id }.distinct().size
 
         return BiblePaneContent(
             windowId = window.id,
@@ -1372,6 +1373,7 @@ class BibleViewModel(
                 relatedSermonCount = sermonCount,
             ),
             memos = memos,
+            chapterSermons = paneSermons,
         )
     }
 
@@ -1404,7 +1406,7 @@ class BibleViewModel(
                 memoCount = memos.count { pv.verse in it.verseStart..it.verseEnd },
                 memoGroupPosition = resolveGroupPosition(pv.verse, multiVerseGroups),
                 hasVisualMedia = mediaAttachments.any { pv.verse in it.verseStart..it.verseEnd },
-                relatedSermonCount = if (pv.verse == 1) relatedSermonCount else 0,
+                relatedSermonCount = 0,
             )
         }
     }

@@ -14,6 +14,7 @@ import com.tsungmn.handadeulbible.domain.model.DictionaryEntryDetail
 import com.tsungmn.handadeulbible.domain.model.HomeShortcutCounts
 import com.tsungmn.handadeulbible.domain.model.LanguageInfo
 import com.tsungmn.handadeulbible.domain.model.ParallelVerse
+import com.tsungmn.handadeulbible.domain.model.ReadingPlanRecord
 import com.tsungmn.handadeulbible.domain.model.ReadingPlanSummary
 import com.tsungmn.handadeulbible.domain.model.RecentSermonSummary
 import com.tsungmn.handadeulbible.domain.model.TranslationInfo
@@ -230,4 +231,18 @@ class PreviewUserRepository : UserRepository {
     override suspend fun saveSermonTimestamp(timestamp: SermonTimestampItem) = Unit
     override suspend fun deleteSermonTimestamp(timestampId: String) = Unit
     override suspend fun getSermonsForChapter(bookId: Int, chapter: Int): List<ChapterSermonLink> = emptyList()
+
+    override suspend fun getAllReadingPlans(): List<ReadingPlanRecord> = emptyList()
+    override suspend fun getActiveReadingPlan(): ReadingPlanRecord? = null
+    override suspend fun createReadingPlan(plan: ReadingPlanRecord) = Unit
+    override suspend fun setActiveReadingPlan(planId: String) = Unit
+    override suspend fun deleteReadingPlan(planId: String) = Unit
+    override suspend fun setReadingChapterCompleted(
+        planId: String,
+        bookId: Int,
+        chapter: Int,
+        completed: Boolean,
+        timestampMs: Long,
+    ) = Unit
+    override suspend fun updateReadingPlanAlarm(planId: String, enabled: Boolean, alarmTime: String?) = Unit
 }

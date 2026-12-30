@@ -120,6 +120,7 @@ fun SermonDetailScreen(
     onOpenPassageInBible: (bookId: Int, chapter: Int, verse: Int?) -> Unit,
     onUpdateMetadata: (title: String, speaker: String, worshipType: WorshipType) -> Unit,
     onAddCustomWorshipType: (String) -> WorshipType? = { null },
+    onRemoveCustomWorshipType: (WorshipType) -> Unit = {},
     onUpdateNotes: (applicationNote: String, prayerRequest: String) -> Unit,
     onDeleteSermon: () -> Unit,
     onRetry: () -> Unit,
@@ -896,6 +897,7 @@ fun SermonDetailScreen(
                                     if (selected != null) editType = selected
                                 },
                                 onAddCustomType = onAddCustomWorshipType,
+                                onRemoveCustomType = onRemoveCustomWorshipType,
                             )
                             HandadeulTextField(
                                 value = editTitle,

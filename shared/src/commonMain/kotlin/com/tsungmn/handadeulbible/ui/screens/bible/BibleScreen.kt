@@ -51,11 +51,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -80,11 +82,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.tsungmn.handadeulbible.domain.model.BibleBookInfo
+import com.tsungmn.handadeulbible.domain.model.BibleReadingPlanChapterStatus
 import com.tsungmn.handadeulbible.domain.model.BookIntroSection
 import com.tsungmn.handadeulbible.domain.model.BookIntroduction
+import com.tsungmn.handadeulbible.domain.model.ChapterSermonLink
 import com.tsungmn.handadeulbible.domain.model.TranslationInfo
 import com.tsungmn.handadeulbible.domain.model.VisualMediaAttachment
 import com.tsungmn.handadeulbible.domain.model.formatDurationMs
@@ -198,6 +203,9 @@ fun BibleScreen(
     onSwapSplitPanes: () -> Unit = {},
     onAutoScrollActiveChanged: (Boolean) -> Unit = {},
     stopAutoScrollSignal: Int = 0,
+    readingPlanStatus: BibleReadingPlanChapterStatus? = null,
+    onToggleReadingPlanChapter: ((bookId: Int, chapter: Int) -> Unit)? = null,
+    onOpenReadingPlan: () -> Unit = {},
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -227,6 +235,7 @@ fun BibleScreen(
     }
 
     val successContent = (uiState as? BibleUiState.Success)?.content
+    var focusedSheetSermons by remember { mutableStateOf<List<ChapterSermonLink>?>(null) }
     val secondaryPaneForSplit = successContent?.secondaryPane
     val isInSplitMode = successContent != null &&
         successContent.isSplitMode &&
@@ -256,6 +265,7 @@ fun BibleScreen(
                 availableChapters = successContent.availableChapters,
                 verses = successContent.verses,
                 memos = successContent.memos,
+                chapterSermons = successContent.chapterSermons,
             )
             BibleSplitScreenLayout(
                 windows = successContent.windows,
@@ -292,6 +302,10 @@ fun BibleScreen(
                 onIncreaseFont = onIncreaseFontScale,
                 onOpenMemoForVerse = { pane, verseNumber ->
                     onOpenMemoEditorForVerse(verseNumber, pane)
+                },
+                onOpenRelatedSermons = { sermons ->
+                    focusedSheetSermons = sermons
+                    onOpenSheet(BibleActiveSheet.RelatedSermons, null)
                 },
                 onExitSplit = onExitSplitMode,
             )
@@ -523,15 +537,49 @@ fun BibleScreen(
                     }
 
                     if (content.verses.isEmpty()) {
-                        HandadeulEmptyState(
-                            iconRes = Res.drawable.ic_book_2,
-                            title = "아직 등록되지 않은 장이에요",
-                            description = "샘플 데이터는 창세기 1장, 출애굽기 25장, 잠언 16장, 전도서 1장에서 확인할 수 있어요.",
-                            actionText = "창세기 1장으로 이동",
-                            onActionClick = { onOpenPassage(1, 1, null) },
-                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .horizontalSafeDrawingPadding()
+                                .padding(horizontal = HandadeulSpacing.screenHorizontal),
+                            verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.md),
+                        ) {
+                            HandadeulEmptyState(
+                                iconRes = Res.drawable.ic_book_2,
+                                title = "아직 등록되지 않은 장이에요",
+                                description = "샘플 데이터는 창세기 1장, 출애굽기 25장, 잠언 16장, 전도서 1장에서 확인할 수 있어요.",
+                                actionText = "창세기 1장으로 이동",
+                                onActionClick = { onOpenPassage(1, 1, null) },
+                            )
+                            if (readingPlanStatus != null && onToggleReadingPlanChapter != null) {
+                                BibleReadingPlanCompletionCard(
+                                    status = readingPlanStatus,
+                                    bookName = content.currentBook.fullName,
+                                    onToggleCompleted = {
+                                        onToggleReadingPlanChapter(content.currentBook.bookId, content.chapter)
+                                    },
+                                    onOpenNextUnread = {
+                                        val next = readingPlanStatus.nextUnread
+                                        if (next != null) {
+                                            onOpenPassage(next.bookId, next.chapter, null)
+                                        }
+                                    },
+                                    onOpenReadingPlan = onOpenReadingPlan,
+                                )
+                            }
+                        }
                     } else {
                         val selectionActive = content.selectedVerses.isNotEmpty()
+                        val availableVerseNumbers = remember(content.verses) {
+                            content.verses.map { it.verseNumber }.toSet()
+                        }
+                        val sermonsByAnchor = remember(content.chapterSermons, content.chapter, availableVerseNumbers) {
+                            groupChapterSermonsByAnchor(
+                                sermons = content.chapterSermons,
+                                viewingChapter = content.chapter,
+                                availableVerseNumbers = availableVerseNumbers,
+                            )
+                        }
                         LazyColumn(
                             state = listState,
                             modifier = Modifier
@@ -564,51 +612,111 @@ fun BibleScreen(
                                 }
                             }
 
+                            val chapterWideSermons = sermonsByAnchor[null]
+                            if (!chapterWideSermons.isNullOrEmpty()) {
+                                item(key = "chapter_wide_sermons") {
+                                    BibleSermonRangeHeader(
+                                        sermons = chapterWideSermons,
+                                        viewingChapter = content.chapter,
+                                        onClick = {
+                                            focusedSheetSermons = chapterWideSermons
+                                            onOpenSheet(BibleActiveSheet.RelatedSermons, null)
+                                        },
+                                        modifier = Modifier.padding(
+                                            horizontal = HandadeulSpacing.sm,
+                                            vertical = HandadeulSpacing.xxs,
+                                        ),
+                                    )
+                                }
+                            }
+
                             items(content.verses, key = { it.verseNumber }) { verse ->
                                 val mode = when {
                                     !selectionActive -> VerseSelectionMode.None
                                     verse.verseNumber in content.selectedVerses -> VerseSelectionMode.Selected
                                     else -> VerseSelectionMode.Unselected
                                 }
-                                VerseBlock(
-                                    verseNumber = verse.verseNumber,
-                                    primaryText = verse.primaryText,
-                                    secondaryText = verse.secondaryText,
-                                    primaryScriptType = verse.primaryScriptType,
-                                    secondaryScriptType = verse.secondaryScriptType,
-                                    selectionMode = mode,
-                                    isBookmarked = verse.isBookmarked,
-                                    highlightColorKey = verse.highlightColorKey,
-                                    memoCount = verse.memoCount,
-                                    memoGroupPosition = verse.memoGroupPosition,
-                                    hasVisualMedia = verse.hasVisualMedia,
-                                    relatedSermonCount = verse.relatedSermonCount,
-                                    fontScaleMultiplier = content.userFontScale * baseScriptureScale,
-                                    onClick = {
-                                        if (isAutoScrolling) {
-                                            updateAutoScroll(active = false, paused = false)
-                                        }
-                                        onToggleVerseSelection(verse.verseNumber)
-                                    },
-                                    onLongClick = {
-                                        if (isAutoScrolling) {
-                                            updateAutoScroll(active = false, paused = false)
-                                        }
-                                        onToggleVerseSelection(verse.verseNumber)
-                                    },
-                                    onVisualMediaClick = {
-                                        val attachment = content.chapterMediaAttachments.firstOrNull {
-                                            verse.verseNumber in it.verseStart..it.verseEnd
-                                        }
-                                        onOpenSheet(BibleActiveSheet.VisualMedia, attachment)
-                                    },
-                                    onMemoClick = {
-                                        onOpenMemoEditorForVerse(verse.verseNumber, SplitPaneTarget.PRIMARY)
-                                    },
-                                    onRelatedSermonClick = {
-                                        onOpenSheet(BibleActiveSheet.RelatedSermons, null)
-                                    },
-                                )
+                                val anchorSermons = sermonsByAnchor[verse.verseNumber]
+                                Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xxs)) {
+                                    if (!anchorSermons.isNullOrEmpty()) {
+                                        BibleSermonRangeHeader(
+                                            sermons = anchorSermons,
+                                            viewingChapter = content.chapter,
+                                            onClick = {
+                                                focusedSheetSermons = anchorSermons
+                                                onOpenSheet(BibleActiveSheet.RelatedSermons, null)
+                                            },
+                                            modifier = Modifier.padding(
+                                                start = HandadeulSpacing.sm,
+                                                end = HandadeulSpacing.sm,
+                                                top = HandadeulSpacing.xs,
+                                            ),
+                                        )
+                                    }
+                                    VerseBlock(
+                                        verseNumber = verse.verseNumber,
+                                        primaryText = verse.primaryText,
+                                        secondaryText = verse.secondaryText,
+                                        primaryScriptType = verse.primaryScriptType,
+                                        secondaryScriptType = verse.secondaryScriptType,
+                                        selectionMode = mode,
+                                        isBookmarked = verse.isBookmarked,
+                                        highlightColorKey = verse.highlightColorKey,
+                                        memoCount = verse.memoCount,
+                                        memoGroupPosition = verse.memoGroupPosition,
+                                        hasVisualMedia = verse.hasVisualMedia,
+                                        relatedSermonCount = verse.relatedSermonCount,
+                                        fontScaleMultiplier = content.userFontScale * baseScriptureScale,
+                                        onClick = {
+                                            if (isAutoScrolling) {
+                                                updateAutoScroll(active = false, paused = false)
+                                            }
+                                            onToggleVerseSelection(verse.verseNumber)
+                                        },
+                                        onLongClick = {
+                                            if (isAutoScrolling) {
+                                                updateAutoScroll(active = false, paused = false)
+                                            }
+                                            onToggleVerseSelection(verse.verseNumber)
+                                        },
+                                        onVisualMediaClick = {
+                                            val attachment = content.chapterMediaAttachments.firstOrNull {
+                                                verse.verseNumber in it.verseStart..it.verseEnd
+                                            }
+                                            onOpenSheet(BibleActiveSheet.VisualMedia, attachment)
+                                        },
+                                        onMemoClick = {
+                                            onOpenMemoEditorForVerse(verse.verseNumber, SplitPaneTarget.PRIMARY)
+                                        },
+                                        onRelatedSermonClick = {
+                                            focusedSheetSermons = content.chapterSermons
+                                            onOpenSheet(BibleActiveSheet.RelatedSermons, null)
+                                        },
+                                    )
+                                }
+                            }
+
+                            if (readingPlanStatus != null && onToggleReadingPlanChapter != null) {
+                                item(key = "reading_plan_completion") {
+                                    BibleReadingPlanCompletionCard(
+                                        status = readingPlanStatus,
+                                        bookName = content.currentBook.fullName,
+                                        onToggleCompleted = {
+                                            onToggleReadingPlanChapter(content.currentBook.bookId, content.chapter)
+                                        },
+                                        onOpenNextUnread = {
+                                            val next = readingPlanStatus.nextUnread
+                                            if (next != null) {
+                                                onOpenPassage(next.bookId, next.chapter, null)
+                                            }
+                                        },
+                                        onOpenReadingPlan = onOpenReadingPlan,
+                                        modifier = Modifier.padding(
+                                            horizontal = HandadeulSpacing.sm,
+                                            vertical = HandadeulSpacing.xs,
+                                        ),
+                                    )
+                                }
                             }
 
                             item(key = "chapter_nav_footer") {
@@ -744,14 +852,19 @@ fun BibleScreen(
                         }
 
                         BibleActiveSheet.RelatedSermons -> {
+                            val sheetSermons = focusedSheetSermons ?: content.chapterSermons
+                            val distinctCount = sheetSermons.map { it.id }.distinct().size
                             HandadeulBottomSheet(
-                                onDismissRequest = onDismissSheet,
+                                onDismissRequest = {
+                                    focusedSheetSermons = null
+                                    onDismissSheet()
+                                },
                                 isFormSheet = true,
                                 iconRes = Res.drawable.ic_mic,
                                 iconTint = MaterialTheme.colorScheme.primary,
-                                title = "이 본문 설교 (${content.chapterSermons.size})",
+                                title = "이 본문 설교 ($distinctCount)",
                             ) {
-                                if (content.chapterSermons.isEmpty()) {
+                                if (sheetSermons.isEmpty()) {
                                     Text(
                                         text = "아직 연결된 설교 기록이 없어요.",
                                         style = MaterialTheme.typography.bodyLarge,
@@ -759,9 +872,10 @@ fun BibleScreen(
                                     )
                                 } else {
                                     Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs)) {
-                                        content.chapterSermons.forEach { sermon ->
+                                        sheetSermons.forEach { sermon ->
                                             Surface(
                                                 onClick = {
+                                                    focusedSheetSermons = null
                                                     onDismissSheet()
                                                     onOpenSermonDetail(sermon.id)
                                                 },
@@ -782,7 +896,10 @@ fun BibleScreen(
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     horizontalArrangement = Arrangement.SpaceBetween,
                                                 ) {
-                                                    Column(modifier = Modifier.weight(1f)) {
+                                                    Column(
+                                                        modifier = Modifier.weight(1f),
+                                                        verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xxs),
+                                                    ) {
                                                         Text(
                                                             text = sermon.title,
                                                             style = MaterialTheme.typography.bodyLarge,
@@ -790,16 +907,41 @@ fun BibleScreen(
                                                             maxLines = 1,
                                                             overflow = TextOverflow.Ellipsis,
                                                         )
-                                                        Text(
-                                                            text = buildString {
-                                                                append(sermon.worshipType.label)
-                                                                if (!sermon.speaker.isNullOrBlank()) {
-                                                                    append(" · ${sermon.speaker}")
-                                                                }
-                                                            },
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = HandadeulTheme.colors.textMuted,
-                                                        )
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+                                                        ) {
+                                                            Surface(
+                                                                shape = HandadeulRadii.Chip,
+                                                                color = MaterialTheme.colorScheme.primaryContainer,
+                                                                tonalElevation = HandadeulElevation.flat,
+                                                                shadowElevation = HandadeulElevation.flat,
+                                                            ) {
+                                                                Text(
+                                                                    text = sermon.rangeLabel(content.chapter),
+                                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                                        fontFeatureSettings = "tnum",
+                                                                    ),
+                                                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                                    modifier = Modifier.padding(
+                                                                        horizontal = HandadeulSpacing.xs,
+                                                                        vertical = HandadeulSpacing.xxs,
+                                                                    ),
+                                                                )
+                                                            }
+                                                            Text(
+                                                                text = buildString {
+                                                                    append(sermon.worshipType.label)
+                                                                    if (!sermon.speaker.isNullOrBlank()) {
+                                                                        append(" · ${sermon.speaker}")
+                                                                    }
+                                                                },
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = HandadeulTheme.colors.textMuted,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                            )
+                                                        }
                                                     }
                                                     Text(
                                                         text = formatDurationMs(sermon.durationMs),
@@ -807,6 +949,7 @@ fun BibleScreen(
                                                             fontFeatureSettings = "tnum",
                                                         ),
                                                         color = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.padding(start = HandadeulSpacing.sm),
                                                     )
                                                 }
                                             }
@@ -1403,6 +1546,189 @@ private fun UtilityCircleButton(
                 modifier = Modifier.size(HandadeulSizes.iconInline),
                 tint = if (enabled) colorScheme.onSurface else HandadeulTheme.colors.textInactive,
             )
+        }
+    }
+}
+
+@Composable
+private fun BibleReadingPlanCompletionCard(
+    status: BibleReadingPlanChapterStatus,
+    bookName: String,
+    onToggleCompleted: () -> Unit,
+    onOpenNextUnread: () -> Unit,
+    onOpenReadingPlan: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val extendedColors = HandadeulTheme.colors
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(HandadeulRadii.lg),
+        color = if (status.isCompleted) extendedColors.surfaceSubtle else colorScheme.surface,
+        border = BorderStroke(
+            width = if (status.isCompleted) HandadeulBorders.defaultWidth else HandadeulBorders.selectedWidth,
+            color = if (status.isCompleted) colorScheme.outlineVariant else colorScheme.primary.copy(alpha = 0.45f),
+        ),
+        tonalElevation = HandadeulElevation.flat,
+        shadowElevation = HandadeulElevation.flat,
+    ) {
+        Column(
+            modifier = Modifier.padding(HandadeulSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.md),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "${status.planTitle} · ${status.completedChapters}/${status.totalChapters}장",
+                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                    color = colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                CompositionLocalProvider(
+                    LocalMinimumInteractiveComponentSize provides HandadeulSizes.noMinimumTouchSize,
+                ) {
+                    Surface(
+                        onClick = onOpenReadingPlan,
+                        shape = HandadeulRadii.Chip,
+                        color = if (status.isCompleted) colorScheme.surface else extendedColors.surfaceSubtle,
+                        tonalElevation = HandadeulElevation.flat,
+                        shadowElevation = HandadeulElevation.flat,
+                        modifier = Modifier.defaultMinSize(minHeight = HandadeulSizes.compactPillMinHeight),
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(
+                                horizontal = HandadeulSpacing.sm,
+                                vertical = HandadeulSpacing.xxs,
+                            ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "통독 현황",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = extendedColors.textMuted,
+                            )
+                        }
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
+            ) {
+                HandadeulButton(
+                    text = if (status.isCompleted) "읽음 완료됨" else "$bookName ${status.chapter}장 읽음 완료",
+                    onClick = onToggleCompleted,
+                    variant = if (status.isCompleted) HandadeulButtonVariant.Selected else HandadeulButtonVariant.Confirm,
+                    compactShape = true,
+                    modifier = Modifier.weight(1f),
+                )
+                if (status.isCompleted && status.nextUnread != null) {
+                    HandadeulButton(
+                        text = "다음 장",
+                        onClick = onOpenNextUnread,
+                        variant = HandadeulButtonVariant.Default,
+                        compactShape = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+internal fun groupChapterSermonsByAnchor(
+    sermons: List<ChapterSermonLink>,
+    viewingChapter: Int,
+    availableVerseNumbers: Set<Int>,
+): Map<Int?, List<ChapterSermonLink>> {
+    if (sermons.isEmpty()) return emptyMap()
+    return sermons.groupBy { link ->
+        val rawAnchor = link.anchorVerseIn(viewingChapter)
+        if (rawAnchor != null && rawAnchor in availableVerseNumbers) rawAnchor else null
+    }
+}
+
+@Composable
+internal fun BibleSermonRangeHeader(
+    sermons: List<ChapterSermonLink>,
+    viewingChapter: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val extendedColors = HandadeulTheme.colors
+    val distinctSermons = sermons.distinctBy { it.id }
+    val distinctLabels = sermons.map { it.rangeLabel(viewingChapter) }.distinct()
+    val rangeLabel = if (distinctLabels.size == 1) {
+        distinctLabels.first()
+    } else {
+        "${distinctLabels.first()} 외"
+    }
+    val summaryLabel = if (distinctSermons.size == 1) {
+        distinctSermons.first().title
+    } else {
+        "설교 ${distinctSermons.size}개"
+    }
+
+    CompositionLocalProvider(
+        LocalMinimumInteractiveComponentSize provides HandadeulSizes.noMinimumTouchSize,
+    ) {
+        Surface(
+            onClick = onClick,
+            shape = HandadeulRadii.Chip,
+            color = extendedColors.surfaceSubtle,
+            border = BorderStroke(HandadeulBorders.defaultWidth, colorScheme.outlineVariant),
+            tonalElevation = HandadeulElevation.flat,
+            shadowElevation = HandadeulElevation.flat,
+            modifier = modifier.defaultMinSize(minHeight = HandadeulSizes.compactPillMinHeight),
+        ) {
+            Row(
+                modifier = Modifier.padding(
+                    horizontal = HandadeulSpacing.sm,
+                    vertical = HandadeulSpacing.xxs,
+                ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+            ) {
+                Icon(
+                    painter = painterResource(Res.drawable.ic_mic),
+                    contentDescription = null,
+                    modifier = Modifier.size(HandadeulSizes.tabCloseIconSize),
+                    tint = colorScheme.primary,
+                )
+                Text(
+                    text = rangeLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    color = colorScheme.primary,
+                    maxLines = 1,
+                )
+                Text(
+                    text = "·",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = extendedColors.textMuted,
+                    maxLines = 1,
+                )
+                Text(
+                    text = summaryLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                    color = colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Icon(
+                    painter = painterResource(Res.drawable.ic_chevron_forward),
+                    contentDescription = null,
+                    modifier = Modifier.size(HandadeulSizes.tabCloseIconSize),
+                    tint = extendedColors.textMuted,
+                )
+            }
         }
     }
 }

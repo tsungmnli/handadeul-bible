@@ -18,6 +18,9 @@
                 android:exported="false"
                 android:foregroundServiceType="microphone"
                 android:name="com.tsungmn.handadeulbible.core.audio.SermonRecordingForegroundService"/>
+        <receiver
+                android:exported="false"
+                android:name="com.tsungmn.handadeulbible.core.notification.ReadingPlanReminderReceiver"/>
         <activity
                 android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|density"
                 android:exported="true"

@@ -68,7 +68,7 @@ class RecordingViewModel(
                 }
                 val speakers = userRepository.getRecentSpeakers()
                 val customTypes = userRepository.loadCustomWorshipTypes()
-                val mergedTypes = mergeWorshipTypes(customTypes, enriched.map { it.worshipType })
+                val mergedTypes = mergeWorshipTypes(customTypes)
                 val prev = (_listUiState.value as? RecordingListUiState.Success)?.content
                 val worship = prev?.selectedWorshipType
                 val query = prev?.searchQuery.orEmpty()
@@ -146,6 +146,36 @@ class RecordingViewModel(
             )
         }
         return created
+    }
+
+    fun removeCustomWorshipType(type: WorshipType) {
+        if (type.isDefault) return
+        val listContent = (_listUiState.value as? RecordingListUiState.Success)?.content
+        if (listContent != null) {
+            val updatedTypes = listContent.availableWorshipTypes.filterNot { it.code == type.code }
+            val nextSelected = listContent.selectedWorshipType?.takeUnless { it.code == type.code }
+            _listUiState.value = RecordingListUiState.Success(
+                listContent.copy(
+                    availableWorshipTypes = updatedTypes,
+                    selectedWorshipType = nextSelected,
+                    filteredSermons = filterSermons(listContent.sermons, nextSelected, listContent.searchQuery),
+                ),
+            )
+        }
+        val detailSuccess = _detailUiState.value as? SermonDetailUiState.Success
+        if (detailSuccess != null) {
+            _detailUiState.value = detailSuccess.copy(
+                availableWorshipTypes = detailSuccess.availableWorshipTypes.filterNot { it.code == type.code },
+            )
+        }
+        viewModelScope.launch {
+            val existing = userRepository.loadCustomWorshipTypes()
+            val updated = existing.filterNot { it.code == type.code || it.label == type.label }
+            userRepository.saveCustomWorshipTypes(
+                types = updated,
+                updatedAtEpochMs = nowEpochMs(),
+            )
+        }
     }
 
     // --- Live Zero-Friction Recording (Phase 4.2) ---
@@ -278,7 +308,7 @@ class RecordingViewModel(
                     ?: error("설교 기록을 찾을 수 없습니다.")
                 val speakers = userRepository.getRecentSpeakers()
                 val customTypes = userRepository.loadCustomWorshipTypes()
-                val mergedTypes = mergeWorshipTypes(customTypes, listOf(detail.sermon.worshipType))
+                val mergedTypes = mergeWorshipTypes(customTypes)
                 val enriched = detail.copy(
                     passages = detail.passages.map { enrichPassageLabel(it) },
                 )
@@ -516,7 +546,7 @@ class RecordingViewModel(
             passages = detail.passages.map { enrichPassageLabel(it) },
         )
         val customTypes = userRepository.loadCustomWorshipTypes()
-        val mergedTypes = mergeWorshipTypes(customTypes, listOf(detail.sermon.worshipType))
+        val mergedTypes = mergeWorshipTypes(customTypes)
         _detailUiState.value = SermonDetailUiState.Success(
             detail = enriched,
             recentSpeakers = userRepository.getRecentSpeakers(),
@@ -528,8 +558,7 @@ class RecordingViewModel(
 
     private fun mergeWorshipTypes(
         customTypes: List<WorshipType>,
-        fromSermons: List<WorshipType>,
-    ): List<WorshipType> = (WorshipType.DEFAULTS + customTypes + fromSermons).distinctBy { it.code }
+    ): List<WorshipType> = (WorshipType.DEFAULTS + customTypes).distinctBy { it.code }
 
     private fun enrichPassageLabel(passage: SermonPassageRef): SermonPassageRef {
         val bookName = cachedBooks.firstOrNull { it.bookId == passage.bookId }?.fullName ?: "성경"
