@@ -62,6 +62,7 @@ fun HandadeulTopBar(
             .fillMaxWidth()
             .background(backgroundColor)
             .statusBarsPadding()
+            .horizontalSafeDrawingPadding()
             .defaultMinSize(minHeight = HandadeulSizes.topBarHeight)
             .padding(start = startPadding, end = HandadeulSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,

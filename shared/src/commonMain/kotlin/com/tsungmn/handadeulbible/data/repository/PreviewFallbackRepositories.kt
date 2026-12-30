@@ -1,6 +1,7 @@
 package com.tsungmn.handadeulbible.data.repository
 
 import com.tsungmn.handadeulbible.domain.model.BibleBookInfo
+import com.tsungmn.handadeulbible.domain.model.BibleWindowTab
 import com.tsungmn.handadeulbible.domain.model.BookIntroSection
 import com.tsungmn.handadeulbible.domain.model.BookIntroduction
 import com.tsungmn.handadeulbible.domain.model.DailyVerse
@@ -189,6 +190,13 @@ class PreviewUserRepository : UserRepository {
     ) = Unit
 
     override suspend fun getChapterMemos(bookId: Int, chapter: Int): List<VerseMemoItem> = emptyList()
+    override suspend fun getOverlappingMemos(
+        bookId: Int,
+        chapter: Int,
+        verseStart: Int,
+        verseEnd: Int,
+    ): List<VerseMemoItem> = emptyList()
+
     override suspend fun saveMemo(
         id: String,
         bookId: Int,
@@ -196,8 +204,14 @@ class PreviewUserRepository : UserRepository {
         verseStart: Int,
         verseEnd: Int,
         content: String,
+        drawingStrokesJson: String?,
         timestampMs: Long,
     ) = Unit
 
+    override suspend fun deleteMemo(id: String) = Unit
     override suspend fun getRelatedSermonCount(bookId: Int, chapter: Int): Int = 0
+    override suspend fun getBibleWindows(): List<BibleWindowTab> = emptyList()
+    override suspend fun saveBibleWindow(window: BibleWindowTab) = Unit
+    override suspend fun deleteBibleWindow(id: String) = Unit
+    override suspend fun setActiveBibleWindow(id: String, updatedAt: Long) = Unit
 }

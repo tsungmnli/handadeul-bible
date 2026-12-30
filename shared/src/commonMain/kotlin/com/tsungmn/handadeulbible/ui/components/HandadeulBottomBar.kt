@@ -78,6 +78,7 @@ fun HandadeulBottomBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .horizontalSafeDrawingPadding()
                 .defaultMinSize(minHeight = HandadeulSizes.bottomBarHeight)
                 .padding(horizontal = HandadeulSpacing.sm),
             horizontalArrangement = Arrangement.SpaceEvenly,

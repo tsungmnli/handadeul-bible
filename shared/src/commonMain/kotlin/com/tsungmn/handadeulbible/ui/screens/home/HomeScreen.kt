@@ -46,6 +46,7 @@ import com.tsungmn.handadeulbible.ui.components.HandadeulErrorState
 import com.tsungmn.handadeulbible.ui.components.HandadeulSkeletonCard
 import com.tsungmn.handadeulbible.ui.components.HandadeulSkeletonLine
 import com.tsungmn.handadeulbible.ui.components.HandadeulTopBar
+import com.tsungmn.handadeulbible.ui.components.horizontalSafeDrawingPadding
 import com.tsungmn.handadeulbible.ui.theme.HandadeulBorders
 import com.tsungmn.handadeulbible.ui.theme.HandadeulElevation
 import com.tsungmn.handadeulbible.ui.theme.HandadeulRadii
@@ -116,6 +117,7 @@ fun HomeScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .horizontalSafeDrawingPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = HandadeulSizes.bottomBarHeight + HandadeulSpacing.xl + navBarBottom),
         ) {

@@ -51,6 +51,7 @@ import com.tsungmn.handadeulbible.ui.components.ClipChip
 import com.tsungmn.handadeulbible.ui.components.HandadeulButton
 import com.tsungmn.handadeulbible.ui.components.HandadeulButtonVariant
 import com.tsungmn.handadeulbible.ui.components.HandadeulTopBar
+import com.tsungmn.handadeulbible.ui.components.horizontalSafeDrawingPadding
 import com.tsungmn.handadeulbible.ui.theme.HandadeulBorders
 import com.tsungmn.handadeulbible.ui.theme.HandadeulElevation
 import com.tsungmn.handadeulbible.ui.theme.HandadeulRadii
@@ -169,7 +170,13 @@ fun BibleTranslationScreen(
             },
         )
 
-        AnimatedVisibility(visible = showHelp) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .horizontalSafeDrawingPadding(),
+        ) {
+            AnimatedVisibility(visible = showHelp) {
             TranslationHelpBanner(
                 onDismiss = { showHelp = false },
                 modifier = Modifier.padding(
@@ -317,6 +324,8 @@ fun BibleTranslationScreen(
             }
         }
 
+        }
+
         HorizontalDivider(
             thickness = HandadeulBorders.defaultWidth,
             color = HandadeulTheme.colors.divider,
@@ -325,6 +334,7 @@ fun BibleTranslationScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.background)
+                .horizontalSafeDrawingPadding()
                 .navigationBarsPadding()
                 .padding(
                     horizontal = HandadeulSpacing.screenHorizontal,

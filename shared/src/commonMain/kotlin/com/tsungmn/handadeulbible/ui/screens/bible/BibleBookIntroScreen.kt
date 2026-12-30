@@ -20,6 +20,7 @@ import com.tsungmn.handadeulbible.domain.model.BookIntroduction
 import com.tsungmn.handadeulbible.ui.components.ClipChip
 import com.tsungmn.handadeulbible.ui.components.HandadeulEmptyState
 import com.tsungmn.handadeulbible.ui.components.HandadeulTopBar
+import com.tsungmn.handadeulbible.ui.components.horizontalSafeDrawingPadding
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSpacing
 import com.tsungmn.handadeulbible.ui.theme.HandadeulTheme
 
@@ -49,6 +50,7 @@ fun BibleBookIntroScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .horizontalSafeDrawingPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(
                     start = HandadeulSpacing.screenHorizontal,

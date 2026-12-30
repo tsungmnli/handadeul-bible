@@ -5,6 +5,7 @@ import com.tsungmn.handadeulbible.data.repository.SqlDelightContentRepository
 import com.tsungmn.handadeulbible.data.repository.SqlDelightUserRepository
 import com.tsungmn.handadeulbible.db.content.ContentDatabase
 import com.tsungmn.handadeulbible.db.user.UserDatabase
+import com.tsungmn.handadeulbible.domain.model.BibleWindowTab
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -142,7 +143,7 @@ class DualDatabaseTest {
             prayer_request = null,
             updated_at = 400L,
         )
-        q.upsertMemo("memo_1", 1L, 1L, 1L, 1L, "태초의 창조 묵상", 500L, 500L)
+        q.upsertMemo("memo_1", 1L, 1L, 1L, 1L, "태초의 창조 묵상", null, 500L, 500L)
 
         val repo = SqlDelightUserRepository(db)
         repo.toggleBookmark(1, 1, 1, enabled = true, timestampMs = 500L)
@@ -167,6 +168,95 @@ class DualDatabaseTest {
         assertEquals(mapOf(3 to "mint"), repo.getHighlightedVerses(1, 1))
         assertEquals(setOf(1), repo.getBookmarkedVerses(1, 1))
         assertEquals(1, repo.getChapterMemos(1, 1).size)
+    }
+
+    @Test
+    fun schemaVersion2SupportsRichMemosOverlappingLookupAndWindows() = runBlocking {
+        assertEquals(2L, UserDatabase.Schema.version)
+        val db = createUserDb()
+        val repo = SqlDelightUserRepository(db)
+
+        val drawingJson = """{"version":1,"aspectRatio":1.4,"strokes":[{"tool":"PEN","colorKey":"ink","widthRatio":0.007,"points":[{"x":0.1,"y":0.2}]}]}"""
+        repo.saveMemo(
+            id = "memo_group",
+            bookId = 1,
+            chapter = 1,
+            verseStart = 1,
+            verseEnd = 3,
+            content = "창조 묵상 그룹",
+            drawingStrokesJson = drawingJson,
+            timestampMs = 100L,
+        )
+        repo.saveMemo(
+            id = "memo_other",
+            bookId = 1,
+            chapter = 1,
+            verseStart = 5,
+            verseEnd = 5,
+            content = "빛과 어둠",
+            drawingStrokesJson = null,
+            timestampMs = 110L,
+        )
+
+        val overlapping = repo.getOverlappingMemos(bookId = 1, chapter = 1, verseStart = 2, verseEnd = 2)
+        assertEquals(1, overlapping.size)
+        assertEquals("memo_group", overlapping.first().id)
+        assertEquals(drawingJson, overlapping.first().drawingStrokesJson)
+
+        repo.deleteMemo("memo_other")
+        assertEquals(1, repo.getChapterMemos(1, 1).size)
+
+        val w1 = BibleWindowTab("w1", null, 1, 1, "ko_krv", "mn_mbs", 0, true, 200L)
+        val w2 = BibleWindowTab("w2", "주일예배", 2, 25, "ko_krv", null, 1, false, 210L)
+        repo.saveBibleWindow(w1)
+        repo.saveBibleWindow(w2)
+        assertEquals(listOf("w1", "w2"), repo.getBibleWindows().map { it.id })
+
+        repo.setActiveBibleWindow("w2", updatedAt = 220L)
+        val afterSwitch = repo.getBibleWindows()
+        assertEquals(false, afterSwitch.first { it.id == "w1" }.isActive)
+        assertEquals(true, afterSwitch.first { it.id == "w2" }.isActive)
+
+        repo.deleteBibleWindow("w2")
+        assertEquals(1, repo.getBibleWindows().size)
+    }
+
+    @Test
+    fun userDatabaseMigratesFromV1ToV2PreservingExistingMemos() = runBlocking {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        driver.execute(
+            identifier = null,
+            sql = """
+                CREATE TABLE verse_memos (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    book_id INTEGER NOT NULL,
+                    chapter INTEGER NOT NULL,
+                    verse_start INTEGER NOT NULL,
+                    verse_end INTEGER NOT NULL,
+                    content TEXT NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    updated_at INTEGER NOT NULL
+                );
+            """.trimIndent(),
+            parameters = 0,
+        )
+        driver.execute(
+            identifier = null,
+            sql = "INSERT INTO verse_memos(id, book_id, chapter, verse_start, verse_end, content, created_at, updated_at) VALUES ('v1_memo', 1, 1, 1, 2, '기존 메모', 100, 100);",
+            parameters = 0,
+        )
+
+        UserDatabase.Schema.migrate(driver, oldVersion = 1L, newVersion = 2L)
+        val db = UserDatabase(driver)
+        val repo = SqlDelightUserRepository(db)
+
+        val migrated = repo.getChapterMemos(1, 1)
+        assertEquals(1, migrated.size)
+        assertEquals("기존 메모", migrated.first().content)
+        assertEquals(null, migrated.first().drawingStrokesJson)
+
+        repo.saveBibleWindow(BibleWindowTab("w_after", null, 1, 1, "ko_krv", null, 0, true, 200L))
+        assertEquals(1, repo.getBibleWindows().size)
     }
 
     @Test

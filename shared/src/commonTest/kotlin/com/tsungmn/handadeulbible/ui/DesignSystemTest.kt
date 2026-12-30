@@ -140,5 +140,6 @@ class DesignSystemTest {
         assertNull(HandadeulRoute.BibleSearch.toTabOrNull())
         assertNull(HandadeulRoute.BibleTranslations.toTabOrNull())
         assertNull(HandadeulRoute.BibleBookIntro.toTabOrNull())
+        assertNull(HandadeulRoute.BibleMemoEditor.toTabOrNull())
     }
 }

@@ -33,7 +33,20 @@ CREATE TABLE verse_memos (
     verse_start INTEGER NOT NULL,
     verse_end INTEGER NOT NULL,
     content TEXT NOT NULL,
+    drawing_strokes_json TEXT,
     created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE bible_windows (
+    id TEXT NOT NULL PRIMARY KEY,
+    label TEXT,
+    book_id INTEGER NOT NULL,
+    chapter INTEGER NOT NULL,
+    primary_translation_id TEXT NOT NULL,
+    secondary_translation_id TEXT,
+    sort_order INTEGER NOT NULL,
+    is_active INTEGER NOT NULL DEFAULT 0,
     updated_at INTEGER NOT NULL
 );
 
@@ -124,6 +137,7 @@ CREATE INDEX idx_sermon_passages_bible ON sermon_passages(book_id, chapter);
 CREATE INDEX idx_sermon_timestamps_sermon ON sermon_timestamps(sermon_id, offset_ms);
 CREATE INDEX idx_verse_memos_coord ON verse_memos(book_id, chapter);
 CREATE INDEX idx_vocab_entry ON vocabulary_items(dictionary_entry_id);
+CREATE INDEX idx_bible_windows_sort ON bible_windows(sort_order);
 
 -- Preferences & Meta
 selectMeta:
@@ -162,8 +176,8 @@ DELETE FROM verse_bookmarks
 WHERE book_id = ? AND chapter = ? AND verse = ?;
 
 upsertMemo:
-INSERT OR REPLACE INTO verse_memos(id, book_id, chapter, verse_start, verse_end, content, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+INSERT OR REPLACE INTO verse_memos(id, book_id, chapter, verse_start, verse_end, content, drawing_strokes_json, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- Reading plan summary
 selectActiveReadingPlan:
@@ -234,10 +248,16 @@ DELETE FROM verse_highlights
 WHERE book_id = ? AND chapter = ? AND verse = ?;
 
 selectMemosForChapter:
-SELECT id, book_id, chapter, verse_start, verse_end, content, created_at, updated_at
+SELECT id, book_id, chapter, verse_start, verse_end, content, drawing_strokes_json, created_at, updated_at
 FROM verse_memos
 WHERE book_id = ? AND chapter = ?
 ORDER BY verse_start, updated_at DESC;
+
+selectOverlappingMemosForRange:
+SELECT id, book_id, chapter, verse_start, verse_end, content, drawing_strokes_json, created_at, updated_at
+FROM verse_memos
+WHERE book_id = ? AND chapter = ? AND verse_start <= ? AND verse_end >= ?
+ORDER BY updated_at DESC;
 
 deleteMemo:
 DELETE FROM verse_memos
@@ -247,3 +267,29 @@ countSermonsForChapter:
 SELECT COUNT(DISTINCT sermon_id)
 FROM sermon_passages
 WHERE book_id = ? AND chapter = ?;
+
+-- Bible multi-tab windows
+selectAllBibleWindows:
+SELECT id, label, book_id, chapter, primary_translation_id, secondary_translation_id, sort_order, is_active, updated_at
+FROM bible_windows
+ORDER BY sort_order ASC, updated_at ASC;
+
+upsertBibleWindow:
+INSERT OR REPLACE INTO bible_windows(
+    id, label, book_id, chapter, primary_translation_id, secondary_translation_id,
+    sort_order, is_active, updated_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+deleteBibleWindow:
+DELETE FROM bible_windows
+WHERE id = ?;
+
+clearActiveBibleWindows:
+UPDATE bible_windows
+SET is_active = 0;
+
+setActiveBibleWindow:
+UPDATE bible_windows
+SET is_active = 1, updated_at = ?
+WHERE id = ?;

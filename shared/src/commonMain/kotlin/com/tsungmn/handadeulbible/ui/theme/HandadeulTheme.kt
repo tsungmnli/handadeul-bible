@@ -414,6 +414,41 @@ object HandadeulSizes {
     val utilityBarPillHeight: Dp = 44.dp
     val autoScrollSpeedDisplayWidth: Dp = 68.dp
     val speedStepDotSize: Dp = 6.dp
+    val bibleTabStripHeight: Dp = 40.dp
+    val bibleTabChipHeight: Dp = 32.dp
+    val splitTopBarHeight: Dp = 46.dp
+    val splitPaneHeaderHeight: Dp = 40.dp
+    val splitDividerTouchSize: Dp = 20.dp
+    val splitDividerGripLength: Dp = 36.dp
+    val splitDividerGripThickness: Dp = 4.dp
+    val splitWideLayoutBreakpoint: Dp = 600.dp
+    val memoToolbarHeight: Dp = 54.dp
+    val memoTextMinHeight: Dp = 140.dp
+    val drawingCanvasHeight: Dp = 280.dp
+    val drawingThumbnailHeight: Dp = 112.dp
+    val drawingSwatchSize: Dp = 26.dp
+    val splitPaneTabStripHeight: Dp = 34.dp
+    val splitPaneTabChipHeight: Dp = 26.dp
+    val splitPartnerDotSize: Dp = 5.dp
+    val compactTopBarHeight: Dp = 52.dp
+    val landscapeSearchRailWidth: Dp = 112.dp
+    val landscapeSearchBreakpoint: Dp = 600.dp
+    val sheetTwoColumnBreakpoint: Dp = 480.dp
+    val tabCloseIconSize: Dp = 14.dp
+    val tabMenuMinWidth: Dp = 180.dp
+    val splitFocusAccentThickness: Dp = 2.dp
+    val splitSwapSlideOffset: Dp = 32.dp
+    val tabChipClosableMinWidth: Dp = 88.dp
+    val tabCloseDividerHeight: Dp = 14.dp
+    val compactPillMinHeight: Dp = 30.dp
+    val splitPaneCompactHeaderHeight: Dp = 34.dp
+    val noMinimumTouchSize: Dp = Dp.Unspecified
+    val tabChipMaxWidth: Dp = 160.dp
+    val tabCloseHitSize: Dp = 22.dp
+    val compactSwatchTouchSize: Dp = 36.dp
+    val compactSwatchSize: Dp = 22.dp
+    val compactSelectionActionWidth: Dp = 44.dp
+    val landscapeDockDividerHeight: Dp = 24.dp
 }
 
 object HandadeulRadii {

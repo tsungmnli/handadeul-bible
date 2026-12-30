@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -92,20 +94,22 @@ internal fun HandadeulBottomSheetContent(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val verticalPadding = if (isFormSheet) HandadeulSpacing.xl else HandadeulSpacing.lg
-
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .horizontalSafeDrawingPadding()
             .navigationBarsPadding()
             .imePadding()
+            .verticalScroll(rememberScrollState())
             .padding(
-                horizontal = HandadeulSpacing.overlayHorizontal,
-                vertical = verticalPadding,
+                start = HandadeulSpacing.overlayHorizontal,
+                end = HandadeulSpacing.overlayHorizontal,
+                top = HandadeulSpacing.md,
+                bottom = HandadeulSpacing.lg,
             ),
         horizontalAlignment = if (isFormSheet) Alignment.Start else Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(
-            if (isFormSheet) HandadeulSpacing.xl else HandadeulSpacing.sm,
+            if (isFormSheet) HandadeulSpacing.md else HandadeulSpacing.sm,
         ),
     ) {
         if (iconRes != null || title != null) {
@@ -241,6 +245,32 @@ private fun HandadeulBottomSheetFormDarkPreview() {
                         onValueChange = {},
                         placeholder = "설교자 이름을 입력하세요",
                     )
+                    HandadeulSheetActionRow(
+                        cancelText = "취소",
+                        confirmText = "확인",
+                        onCancel = {},
+                        onConfirm = {},
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Preview(widthDp = 720, heightDp = 360)
+@Composable
+private fun HandadeulBottomSheetLandscapeDarkPreview() {
+    HandadeulTheme(darkTheme = true) {
+        Surface(
+            shape = HandadeulRadii.SheetTop,
+            color = MaterialTheme.colorScheme.background,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                HandadeulSheetDragHandle()
+                HandadeulBottomSheetContent(
+                    isFormSheet = true,
+                    title = "창 1 · 탭 관리",
+                ) {
                     HandadeulSheetActionRow(
                         cancelText = "취소",
                         confirmText = "확인",

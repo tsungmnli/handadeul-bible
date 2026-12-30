@@ -1,6 +1,7 @@
 package com.tsungmn.handadeulbible.data.repository
 
 import com.tsungmn.handadeulbible.db.user.UserDatabase
+import com.tsungmn.handadeulbible.domain.model.BibleWindowTab
 import com.tsungmn.handadeulbible.domain.model.HomeShortcutCounts
 import com.tsungmn.handadeulbible.domain.model.ReadingPlanSummary
 import com.tsungmn.handadeulbible.domain.model.RecentSermonSummary
@@ -104,6 +105,31 @@ class SqlDelightUserRepository(
                 verseStart = row.verse_start.toInt(),
                 verseEnd = row.verse_end.toInt(),
                 content = row.content,
+                drawingStrokesJson = row.drawing_strokes_json,
+                updatedAt = row.updated_at,
+            )
+        }
+
+    override suspend fun getOverlappingMemos(
+        bookId: Int,
+        chapter: Int,
+        verseStart: Int,
+        verseEnd: Int,
+    ): List<VerseMemoItem> =
+        q.selectOverlappingMemosForRange(
+            book_id = bookId.toLong(),
+            chapter = chapter.toLong(),
+            verse_start = verseEnd.toLong(),
+            verse_end = verseStart.toLong(),
+        ).executeAsList().map { row ->
+            VerseMemoItem(
+                id = row.id,
+                bookId = row.book_id.toInt(),
+                chapter = row.chapter.toInt(),
+                verseStart = row.verse_start.toInt(),
+                verseEnd = row.verse_end.toInt(),
+                content = row.content,
+                drawingStrokesJson = row.drawing_strokes_json,
                 updatedAt = row.updated_at,
             )
         }
@@ -115,6 +141,7 @@ class SqlDelightUserRepository(
         verseStart: Int,
         verseEnd: Int,
         content: String,
+        drawingStrokesJson: String?,
         timestampMs: Long,
     ) {
         q.upsertMemo(
@@ -124,11 +151,56 @@ class SqlDelightUserRepository(
             verse_start = verseStart.toLong(),
             verse_end = verseEnd.toLong(),
             content = content,
+            drawing_strokes_json = drawingStrokesJson,
             created_at = timestampMs,
             updated_at = timestampMs,
         )
     }
 
+    override suspend fun deleteMemo(id: String) {
+        q.deleteMemo(id)
+    }
+
     override suspend fun getRelatedSermonCount(bookId: Int, chapter: Int): Int =
         q.countSermonsForChapter(bookId.toLong(), chapter.toLong()).executeAsOne().toInt()
+
+    override suspend fun getBibleWindows(): List<BibleWindowTab> =
+        q.selectAllBibleWindows().executeAsList().map { row ->
+            BibleWindowTab(
+                id = row.id,
+                label = row.label,
+                bookId = row.book_id.toInt(),
+                chapter = row.chapter.toInt(),
+                primaryTranslationId = row.primary_translation_id,
+                secondaryTranslationId = row.secondary_translation_id,
+                sortOrder = row.sort_order.toInt(),
+                isActive = row.is_active != 0L,
+                updatedAt = row.updated_at,
+            )
+        }
+
+    override suspend fun saveBibleWindow(window: BibleWindowTab) {
+        q.upsertBibleWindow(
+            id = window.id,
+            label = window.label,
+            book_id = window.bookId.toLong(),
+            chapter = window.chapter.toLong(),
+            primary_translation_id = window.primaryTranslationId,
+            secondary_translation_id = window.secondaryTranslationId,
+            sort_order = window.sortOrder.toLong(),
+            is_active = if (window.isActive) 1L else 0L,
+            updated_at = window.updatedAt,
+        )
+    }
+
+    override suspend fun deleteBibleWindow(id: String) {
+        q.deleteBibleWindow(id)
+    }
+
+    override suspend fun setActiveBibleWindow(id: String, updatedAt: Long) {
+        database.transaction {
+            q.clearActiveBibleWindows()
+            q.setActiveBibleWindow(updated_at = updatedAt, id = id)
+        }
+    }
 }

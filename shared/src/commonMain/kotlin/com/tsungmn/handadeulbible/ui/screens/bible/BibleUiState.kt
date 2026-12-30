@@ -2,7 +2,9 @@ package com.tsungmn.handadeulbible.ui.screens.bible
 
 import androidx.compose.runtime.Immutable
 import com.tsungmn.handadeulbible.core.i18n.QuickJumpResult
+import com.tsungmn.handadeulbible.domain.BibleCopyFormatSettings
 import com.tsungmn.handadeulbible.domain.model.BibleBookInfo
+import com.tsungmn.handadeulbible.domain.model.BibleWindowTab
 import com.tsungmn.handadeulbible.domain.model.BookIntroduction
 import com.tsungmn.handadeulbible.domain.model.DailyVerse
 import com.tsungmn.handadeulbible.domain.model.TranslationInfo
@@ -15,6 +17,11 @@ enum class VerseGroupPosition {
     Start,
     Middle,
     End,
+}
+
+enum class SplitPaneTarget {
+    PRIMARY,
+    SECONDARY,
 }
 
 @Immutable
@@ -35,6 +42,32 @@ data class BibleVerseUiModel(
         get() = highlightColorKey != null
 }
 
+@Immutable
+data class BiblePaneContent(
+    val windowId: String,
+    val currentBook: BibleBookInfo,
+    val chapter: Int,
+    val primaryTranslation: TranslationInfo,
+    val secondaryTranslation: TranslationInfo?,
+    val availableChapters: List<Int>,
+    val verses: List<BibleVerseUiModel>,
+    val memos: List<VerseMemoItem>,
+)
+
+@Immutable
+data class MemoEditorSession(
+    val editingMemoId: String?,
+    val bookId: Int,
+    val bookName: String,
+    val chapter: Int,
+    val verseStart: Int,
+    val verseEnd: Int,
+    val selectedVerses: List<BibleVerseUiModel>,
+    val initialText: String,
+    val initialDrawingJson: String?,
+    val relatedMemos: List<VerseMemoItem>,
+)
+
 enum class BibleActiveSheet {
     None,
     QuickJump,
@@ -42,6 +75,8 @@ enum class BibleActiveSheet {
     BookIntro,
     VisualMedia,
     MemoEditor,
+    WindowTabMenu,
+    RenameWindowTab,
 }
 
 @Immutable
@@ -58,6 +93,7 @@ data class BibleContentState(
     val verses: List<BibleVerseUiModel>,
     val memos: List<VerseMemoItem>,
     val selectedVerses: Set<Int> = emptySet(),
+    val selectionPane: SplitPaneTarget = SplitPaneTarget.PRIMARY,
     val selectionModeState: VerseSelectionModeState = VerseSelectionModeState.Idle,
     val lockedGroupRange: IntRange? = null,
     val userFontScale: Float = 1.0f,
@@ -73,6 +109,18 @@ data class BibleContentState(
     val selectedMediaAttachment: VisualMediaAttachment? = null,
     val snackbarMessage: String? = null,
     val snackbarActionLabel: String? = null,
+    val windows: List<BibleWindowTab> = emptyList(),
+    val activeWindowId: String = "",
+    val windowTabLabels: Map<String, String> = emptyMap(),
+    val windowPaneGroups: Map<String, SplitPaneTarget> = emptyMap(),
+    val menuTargetWindowId: String? = null,
+    val isSplitMode: Boolean = false,
+    val splitPartnerWindowId: String? = null,
+    val activeSplitPane: SplitPaneTarget = SplitPaneTarget.PRIMARY,
+    val secondaryPane: BiblePaneContent? = null,
+    val splitSwapCount: Int = 0,
+    val memoEditorSession: MemoEditorSession? = null,
+    val copyFormatSettings: BibleCopyFormatSettings = BibleCopyFormatSettings(),
 )
 
 @Immutable

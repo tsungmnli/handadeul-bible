@@ -36,18 +36,26 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.tsungmn.handadeulbible.core.di.HandadeulContainer
 import com.tsungmn.handadeulbible.core.platform.PlatformBackHandler
+import com.tsungmn.handadeulbible.domain.BibleCopyFormatSettings
+import com.tsungmn.handadeulbible.domain.UserPreferenceKeys
+import com.tsungmn.handadeulbible.domain.loadCopyFormatSettings
+import com.tsungmn.handadeulbible.domain.model.LanguageInfo
+import com.tsungmn.handadeulbible.domain.model.TranslationInfo
 import com.tsungmn.handadeulbible.ui.components.ClipChip
 import com.tsungmn.handadeulbible.ui.components.GlobalMiniPlayer
 import com.tsungmn.handadeulbible.ui.components.HandadeulBottomBar
@@ -56,18 +64,21 @@ import com.tsungmn.handadeulbible.ui.components.HandadeulTab
 import com.tsungmn.handadeulbible.ui.components.HandadeulToastData
 import com.tsungmn.handadeulbible.ui.components.HandadeulToastHost
 import com.tsungmn.handadeulbible.ui.components.HandadeulTopBar
-import com.tsungmn.handadeulbible.ui.components.ReadingPlanCard
 import com.tsungmn.handadeulbible.ui.components.RecordingStatus
 import com.tsungmn.handadeulbible.ui.components.SermonRecordingToolbar
+import com.tsungmn.handadeulbible.ui.components.horizontalSafeDrawingPadding
 import com.tsungmn.handadeulbible.ui.screens.bible.BibleActiveSheet
 import com.tsungmn.handadeulbible.ui.screens.bible.BibleBookIntroScreen
+import com.tsungmn.handadeulbible.ui.screens.bible.BibleMemoEditorScreen
 import com.tsungmn.handadeulbible.ui.screens.bible.BibleScreen
 import com.tsungmn.handadeulbible.ui.screens.bible.BibleSearchScreen
 import com.tsungmn.handadeulbible.ui.screens.bible.BibleTranslationScreen
 import com.tsungmn.handadeulbible.ui.screens.bible.BibleUiState
 import com.tsungmn.handadeulbible.ui.screens.bible.BibleViewModel
+import com.tsungmn.handadeulbible.ui.screens.bible.SplitPaneTarget
 import com.tsungmn.handadeulbible.ui.screens.home.HomeScreen
 import com.tsungmn.handadeulbible.ui.screens.home.HomeViewModel
+import com.tsungmn.handadeulbible.ui.screens.settings.SettingsScreen
 import com.tsungmn.handadeulbible.ui.theme.HandadeulBorders
 import com.tsungmn.handadeulbible.ui.theme.HandadeulElevation
 import com.tsungmn.handadeulbible.ui.theme.HandadeulRadii
@@ -77,6 +88,7 @@ import com.tsungmn.handadeulbible.ui.theme.HandadeulTheme
 import handadeul_bible.shared.generated.resources.Res
 import handadeul_bible.shared.generated.resources.ic_mic
 import handadeul_bible.shared.generated.resources.ic_music_note
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 /**
@@ -101,6 +113,9 @@ sealed interface HandadeulRoute {
 
     @Serializable
     data object BibleBookIntro : HandadeulRoute
+
+    @Serializable
+    data object BibleMemoEditor : HandadeulRoute
 
     @Serializable
     data object Recording : HandadeulRoute
@@ -133,6 +148,7 @@ fun HandadeulRoute.toTabOrNull(): HandadeulTab? = when (this) {
     HandadeulRoute.BibleSearch,
     HandadeulRoute.BibleTranslations,
     HandadeulRoute.BibleBookIntro,
+    HandadeulRoute.BibleMemoEditor,
     -> null
 }
 
@@ -151,13 +167,13 @@ fun HandadeulAppShell(
     val scriptureScale = appState.resolveScriptureScale()
 
     val repositories = remember { HandadeulContainer.provideRepositories() }
-    val homeViewModel = remember(repositories) {
+    val homeViewModel = viewModel(key = "home") {
         HomeViewModel(
             contentRepository = repositories.content,
             userRepository = repositories.user,
         )
     }
-    val bibleViewModel = remember(repositories) {
+    val bibleViewModel = viewModel(key = "bible") {
         BibleViewModel(
             contentRepository = repositories.content,
             userRepository = repositories.user,
@@ -172,6 +188,40 @@ fun HandadeulAppShell(
     var stopAutoScrollSignal by remember { mutableIntStateOf(0) }
     var exitBackArmed by remember { mutableStateOf(false) }
     val tabStateHolder = rememberSaveableStateHolder()
+    val coroutineScope = rememberCoroutineScope()
+    var prefClock by remember { mutableIntStateOf(1) }
+    var availableLanguages by remember { mutableStateOf<List<LanguageInfo>>(emptyList()) }
+    var availableTranslations by remember { mutableStateOf<List<TranslationInfo>>(emptyList()) }
+    var copyFormatSettings by remember { mutableStateOf(BibleCopyFormatSettings()) }
+
+    fun persistPreference(key: String, value: String) {
+        prefClock += 1
+        val ts = prefClock.toLong()
+        coroutineScope.launch {
+            repositories.user.setPreference(key, value, ts)
+        }
+    }
+
+    LaunchedEffect(repositories) {
+        runCatching {
+            val savedTheme = repositories.user.getPreference(UserPreferenceKeys.THEME_MODE)
+                ?.let { raw -> HandadeulThemeMode.entries.firstOrNull { it.name == raw } }
+            val savedWorship = repositories.user.getPreference(UserPreferenceKeys.WORSHIP_MODE)
+                ?.toBooleanStrictOrNull()
+            val savedScale = repositories.user.getPreference(UserPreferenceKeys.BASE_SCRIPTURE_SCALE)
+                ?.toFloatOrNull()
+            val savedUiLang = repositories.user.getPreference(UserPreferenceKeys.UI_LANGUAGE_CODE)
+            copyFormatSettings = repositories.user.loadCopyFormatSettings()
+            availableLanguages = repositories.content.getLanguages()
+            availableTranslations = repositories.content.getTranslations()
+            appState = appState.copy(
+                themeMode = savedTheme ?: appState.themeMode,
+                isWorshipMode = savedWorship ?: appState.isWorshipMode,
+                baseScriptureScale = savedScale ?: appState.baseScriptureScale,
+                uiLanguageCode = savedUiLang ?: appState.uiLanguageCode,
+            )
+        }
+    }
 
     LaunchedEffect(exitBackArmed) {
         if (exitBackArmed) {
@@ -229,6 +279,12 @@ fun HandadeulAppShell(
 
                             selectedTab == HandadeulTab.BIBLE && isBibleAutoScrolling -> {
                                 stopAutoScrollSignal++
+                            }
+
+                            selectedTab == HandadeulTab.BIBLE &&
+                                bibleSuccess != null &&
+                                bibleSuccess.isSplitMode -> {
+                                bibleViewModel.exitSplitMode()
                             }
 
                             selectedTab != HandadeulTab.HOME -> {
@@ -296,14 +352,28 @@ fun HandadeulAppShell(
                                         BibleScreen(
                                             uiState = bibleUiState,
                                             baseScriptureScale = scriptureScale,
-                                            onOpenPassage = bibleViewModel::openPassage,
+                                            onOpenPassage = { bookId, chapter, targetVerse ->
+                                                bibleViewModel.openPassage(bookId, chapter, targetVerse)
+                                            },
                                             onPreviousChapter = bibleViewModel::goToPreviousChapter,
                                             onNextChapter = bibleViewModel::goToNextChapter,
-                                            onToggleVerseSelection = bibleViewModel::toggleVerseSelection,
+                                            onToggleVerseSelection = { verse ->
+                                                bibleViewModel.toggleVerseSelection(verse, SplitPaneTarget.PRIMARY)
+                                            },
+                                            onToggleVerseSelectionForPane = { pane, verse ->
+                                                bibleViewModel.toggleVerseSelection(verse, pane)
+                                            },
                                             onClearSelection = bibleViewModel::clearSelection,
                                             onToggleBookmarkSelected = bibleViewModel::toggleBookmarkSelected,
                                             onApplyHighlightColor = bibleViewModel::applyHighlightColor,
-                                            onSaveMemoForSelected = bibleViewModel::saveMemoForSelected,
+                                            onOpenMemoEditorSelected = {
+                                                bibleViewModel.openMemoEditorForSelected()
+                                                navController.navigate(HandadeulRoute.BibleMemoEditor)
+                                            },
+                                            onOpenMemoEditorForVerse = { verseNumber, pane ->
+                                                bibleViewModel.openMemoEditorForVerseBadge(verseNumber, pane)
+                                                navController.navigate(HandadeulRoute.BibleMemoEditor)
+                                            },
                                             onBuildCopyTextForSelected = bibleViewModel::buildCopyTextForSelected,
                                             onIncreaseFontScale = bibleViewModel::increaseFontScale,
                                             onDecreaseFontScale = bibleViewModel::decreaseFontScale,
@@ -328,6 +398,20 @@ fun HandadeulAppShell(
                                             onClearSnackbar = bibleViewModel::clearSnackbar,
                                             onUndoSnackbar = bibleViewModel::executeSnackbarUndo,
                                             onShowMessage = bibleViewModel::showInfoSnackbar,
+                                            onSelectWindow = bibleViewModel::switchWindow,
+                                            onOpenWindowMenu = bibleViewModel::openWindowTabMenu,
+                                            onAddWindow = { bibleViewModel.createNewWindow() },
+                                            onDuplicateWindow = { sourceId -> bibleViewModel.createNewWindow(sourceId) },
+                                            onOpenRenameWindow = bibleViewModel::openRenameWindowSheet,
+                                            onRenameWindow = bibleViewModel::renameWindow,
+                                            onCloseWindow = bibleViewModel::closeWindow,
+                                            onEnterSplitMode = bibleViewModel::enterSplitMode,
+                                            onExitSplitMode = bibleViewModel::exitSplitMode,
+                                            onFocusSplitPane = bibleViewModel::focusSplitPane,
+                                            onSelectWindowForPane = bibleViewModel::selectWindowForPane,
+                                            onAddWindowForPane = bibleViewModel::createNewWindowForPane,
+                                            onMoveWindowToOtherPane = bibleViewModel::moveWindowToOtherPane,
+                                            onSwapSplitPanes = bibleViewModel::swapSplitPanes,
                                             onAutoScrollActiveChanged = { isBibleAutoScrolling = it },
                                             stopAutoScrollSignal = stopAutoScrollSignal,
                                             onRetry = bibleViewModel::retry,
@@ -364,9 +448,10 @@ fun HandadeulAppShell(
                             }
                         }
 
-                        // 구절 선택/자동 스크롤 중에는 하단 4탭 바가 레이아웃 리사이즈 없이 오버레이로 자연스럽게 퇴장
+                        // 구절 선택/자동 스크롤/화면 분할 중에는 하단 4탭 바가 레이아웃 리사이즈 없이 오버레이로 자연스럽게 퇴장
                         val hideBottomBar = isBibleVerseSelecting ||
-                            (selectedTab == HandadeulTab.BIBLE && isBibleAutoScrolling)
+                            (selectedTab == HandadeulTab.BIBLE && isBibleAutoScrolling) ||
+                            (selectedTab == HandadeulTab.BIBLE && bibleSuccess?.isSplitMode == true)
                         AnimatedVisibility(
                             visible = !hideBottomBar,
                             enter = slideInVertically(
@@ -450,9 +535,15 @@ fun HandadeulAppShell(
                     val bibleUiState by bibleViewModel.uiState.collectAsState()
                     val success = (bibleUiState as? BibleUiState.Success)?.content
                     if (success != null) {
+                        val activeSecondary = success.secondaryPane
+                        val useSecondary = success.isSplitMode &&
+                            success.activeSplitPane == SplitPaneTarget.SECONDARY &&
+                            activeSecondary != null
+                        val targetBook = if (useSecondary) activeSecondary.currentBook else success.currentBook
+                        val targetChapter = if (useSecondary) activeSecondary.chapter else success.chapter
                         BibleSearchScreen(
-                            currentBook = success.currentBook,
-                            currentChapter = success.chapter,
+                            currentBook = targetBook,
+                            currentChapter = targetChapter,
                             books = success.availableBooks,
                             query = success.quickJumpQuery,
                             quickJumpMatch = success.quickJumpMatch,
@@ -461,7 +552,12 @@ fun HandadeulAppShell(
                             onQueryChange = bibleViewModel::onQuickJumpQueryChanged,
                             onRequestVerseNumbers = bibleViewModel::loadVerseNumbersForQuickJump,
                             onSelectPassage = { bookId, chapter, verse ->
-                                bibleViewModel.openPassage(bookId, chapter, verse)
+                                bibleViewModel.openPassage(
+                                    bookId = bookId,
+                                    chapter = chapter,
+                                    targetVerse = verse,
+                                    forActiveSplitPane = true,
+                                )
                                 navController.popBackStack()
                                 navigateToTab(HandadeulTab.BIBLE)
                             },
@@ -481,13 +577,33 @@ fun HandadeulAppShell(
                     val bibleUiState by bibleViewModel.uiState.collectAsState()
                     val success = (bibleUiState as? BibleUiState.Success)?.content
                     if (success != null) {
+                        val activeSecondary = success.secondaryPane
+                        val useSecondary = success.isSplitMode &&
+                            success.activeSplitPane == SplitPaneTarget.SECONDARY &&
+                            activeSecondary != null
+                        val targetPrimaryId = if (useSecondary) {
+                            activeSecondary.primaryTranslation.id
+                        } else {
+                            success.primaryTranslation.id
+                        }
+                        val targetSecondaryId = if (useSecondary) {
+                            activeSecondary.secondaryTranslation?.id
+                        } else {
+                            success.secondaryTranslation?.id
+                        }
                         BibleTranslationScreen(
                             translations = success.availableTranslations,
-                            primaryId = success.primaryTranslation.id,
-                            secondaryId = success.secondaryTranslation?.id,
-                            onSelectPrimary = bibleViewModel::selectPrimaryTranslation,
-                            onSelectSecondary = bibleViewModel::selectSecondaryTranslation,
-                            onSwapTranslations = bibleViewModel::swapTranslations,
+                            primaryId = targetPrimaryId,
+                            secondaryId = targetSecondaryId,
+                            onSelectPrimary = { id ->
+                                bibleViewModel.selectPrimaryTranslation(id, forActiveSplitPane = true)
+                            },
+                            onSelectSecondary = { id ->
+                                bibleViewModel.selectSecondaryTranslation(id, forActiveSplitPane = true)
+                            },
+                            onSwapTranslations = {
+                                bibleViewModel.swapTranslations(forActiveSplitPane = true)
+                            },
                             onNavigateBack = { navController.popBackStack() },
                         )
                     } else {
@@ -518,6 +634,32 @@ fun HandadeulAppShell(
                     }
                 }
 
+                composable<HandadeulRoute.BibleMemoEditor> {
+                    val bibleUiState by bibleViewModel.uiState.collectAsState()
+                    val session = (bibleUiState as? BibleUiState.Success)?.content?.memoEditorSession
+                    if (session != null) {
+                        BibleMemoEditorScreen(
+                            session = session,
+                            scriptureScale = scriptureScale,
+                            onSaveAndClose = { text, drawingJson ->
+                                bibleViewModel.saveRichMemo(text, drawingJson)
+                                navController.popBackStack()
+                            },
+                            onDeleteMemo = { memoId ->
+                                bibleViewModel.deleteMemoById(memoId)
+                                navController.popBackStack()
+                            },
+                            onEditRelatedMemo = { related ->
+                                bibleViewModel.switchMemoEditorTarget(related)
+                            },
+                        )
+                    } else {
+                        LaunchedEffect(Unit) {
+                            navController.popBackStack()
+                        }
+                    }
+                }
+
                 composable<HandadeulRoute.Appendix> {
                     PlatformBackHandler(enabled = true) { navController.popBackStack() }
                     AppendixShellScreen(
@@ -528,18 +670,34 @@ fun HandadeulAppShell(
 
                 composable<HandadeulRoute.Settings> {
                     PlatformBackHandler(enabled = true) { navController.popBackStack() }
-                    SettingsShellScreen(
+                    SettingsScreen(
                         currentThemeMode = appState.themeMode,
                         isWorshipMode = appState.isWorshipMode,
                         baseScriptureScale = appState.baseScriptureScale,
+                        uiLanguageCode = appState.uiLanguageCode,
+                        copyFormatSettings = copyFormatSettings,
+                        availableLanguages = availableLanguages,
+                        availableTranslations = availableTranslations,
                         onSelectThemeMode = { mode ->
                             appState = appState.copy(themeMode = mode)
+                            persistPreference(UserPreferenceKeys.THEME_MODE, mode.name)
                         },
                         onToggleWorshipMode = {
-                            appState = appState.copy(isWorshipMode = !appState.isWorshipMode)
+                            val next = !appState.isWorshipMode
+                            appState = appState.copy(isWorshipMode = next)
+                            persistPreference(UserPreferenceKeys.WORSHIP_MODE, next.toString())
                         },
                         onSelectBaseScriptureScale = { scale ->
                             appState = appState.copy(baseScriptureScale = scale)
+                            persistPreference(UserPreferenceKeys.BASE_SCRIPTURE_SCALE, scale.toString())
+                        },
+                        onSelectUiLanguage = { code ->
+                            appState = appState.copy(uiLanguageCode = code)
+                            persistPreference(UserPreferenceKeys.UI_LANGUAGE_CODE, code)
+                        },
+                        onUpdateCopyFormat = { updated ->
+                            copyFormatSettings = updated
+                            bibleViewModel.updateCopyFormatSettings(updated)
                         },
                         onNavigateBack = { navController.popBackStack() },
                     )
@@ -565,6 +723,7 @@ private fun RecordingShellScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .horizontalSafeDrawingPadding()
                 .padding(
                     start = HandadeulSpacing.screenHorizontal,
                     end = HandadeulSpacing.screenHorizontal,
@@ -612,6 +771,7 @@ private fun HymnShellScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .horizontalSafeDrawingPadding()
                 .padding(
                     start = HandadeulSpacing.screenHorizontal,
                     end = HandadeulSpacing.screenHorizontal,
@@ -649,6 +809,7 @@ private fun AppendixShellScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .horizontalSafeDrawingPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(
                     start = HandadeulSpacing.screenHorizontal,
@@ -687,99 +848,6 @@ private fun AppendixShellScreen(
                             lineHeight = HandadeulTheme.scriptureTypography.scriptureBody.lineHeight * scriptureScale,
                         ),
                         color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsShellScreen(
-    currentThemeMode: HandadeulThemeMode,
-    isWorshipMode: Boolean,
-    baseScriptureScale: Float,
-    onSelectThemeMode: (HandadeulThemeMode) -> Unit,
-    onToggleWorshipMode: () -> Unit,
-    onSelectBaseScriptureScale: (Float) -> Unit,
-    onNavigateBack: () -> Unit,
-) {
-    val fontScaleOptions = listOf(
-        "작게" to 0.9f,
-        "보통" to 1.0f,
-        "크게" to 1.15f,
-        "아주 크게" to 1.3f,
-    )
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .navigationBarsPadding(),
-    ) {
-        HandadeulTopBar(
-            title = "환경설정",
-            onNavigateBack = onNavigateBack,
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(
-                    start = HandadeulSpacing.screenHorizontal,
-                    end = HandadeulSpacing.screenHorizontal,
-                    top = HandadeulSpacing.screenHorizontal,
-                    bottom = HandadeulSpacing.xl,
-                ),
-            verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
-        ) {
-            ReadingPlanCard(
-                title = "예배 모드",
-                subtitle = "다크 톤 전환 및 성경 본문 글자 1단계 확대",
-                selected = isWorshipMode,
-                onClick = onToggleWorshipMode,
-            )
-            Text(
-                text = "화면 테마",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = HandadeulSpacing.md),
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
-            ) {
-                ClipChip(
-                    text = "시스템",
-                    selected = currentThemeMode == HandadeulThemeMode.SYSTEM,
-                    onClick = { onSelectThemeMode(HandadeulThemeMode.SYSTEM) },
-                )
-                ClipChip(
-                    text = "라이트",
-                    selected = currentThemeMode == HandadeulThemeMode.LIGHT,
-                    onClick = { onSelectThemeMode(HandadeulThemeMode.LIGHT) },
-                )
-                ClipChip(
-                    text = "다크",
-                    selected = currentThemeMode == HandadeulThemeMode.DARK,
-                    onClick = { onSelectThemeMode(HandadeulThemeMode.DARK) },
-                )
-            }
-            Text(
-                text = "기본 말씀 글자 크기",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = HandadeulSpacing.md),
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
-            ) {
-                fontScaleOptions.forEach { (label, scale) ->
-                    ClipChip(
-                        text = label,
-                        selected = baseScriptureScale == scale,
-                        onClick = { onSelectBaseScriptureScale(scale) },
                     )
                 }
             }

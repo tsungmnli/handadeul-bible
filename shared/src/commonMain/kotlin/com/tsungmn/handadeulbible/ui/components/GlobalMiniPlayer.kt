@@ -84,6 +84,7 @@ fun GlobalMiniPlayer(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .horizontalSafeDrawingPadding()
                         .defaultMinSize(minHeight = HandadeulSizes.miniPlayerHeight)
                         .clickable(role = Role.Button, onClick = onOpenPlayer)
                         .padding(

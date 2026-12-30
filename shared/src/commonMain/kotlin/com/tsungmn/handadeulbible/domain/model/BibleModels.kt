@@ -119,5 +119,19 @@ data class VerseMemoItem(
     val verseStart: Int,
     val verseEnd: Int,
     val content: String,
+    val drawingStrokesJson: String? = null,
+    val updatedAt: Long,
+)
+
+@Immutable
+data class BibleWindowTab(
+    val id: String,
+    val label: String?,
+    val bookId: Int,
+    val chapter: Int,
+    val primaryTranslationId: String,
+    val secondaryTranslationId: String?,
+    val sortOrder: Int,
+    val isActive: Boolean,
     val updatedAt: Long,
 )

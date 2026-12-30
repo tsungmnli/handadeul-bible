@@ -22,6 +22,7 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -45,6 +46,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -52,6 +54,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -97,6 +100,7 @@ import com.tsungmn.handadeulbible.ui.components.HandadeulToastData
 import com.tsungmn.handadeulbible.ui.components.HandadeulToastHost
 import com.tsungmn.handadeulbible.ui.components.VerseBlock
 import com.tsungmn.handadeulbible.ui.components.VerseSelectionMode
+import com.tsungmn.handadeulbible.ui.components.horizontalSafeDrawingPadding
 import com.tsungmn.handadeulbible.ui.theme.HandadeulBorders
 import com.tsungmn.handadeulbible.ui.theme.HandadeulElevation
 import com.tsungmn.handadeulbible.ui.theme.HandadeulRadii
@@ -125,9 +129,11 @@ import handadeul_bible.shared.generated.resources.ic_play_arrow
 import handadeul_bible.shared.generated.resources.ic_remove
 import handadeul_bible.shared.generated.resources.ic_search
 import handadeul_bible.shared.generated.resources.ic_share
+import handadeul_bible.shared.generated.resources.ic_splitscreen
 import handadeul_bible.shared.generated.resources.ic_text_decrease
 import handadeul_bible.shared.generated.resources.ic_text_increase
 import handadeul_bible.shared.generated.resources.ic_visibility
+import handadeul_bible.shared.generated.resources.ic_delete_forever
 import kotlinx.coroutines.flow.distinctUntilChanged
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
@@ -155,10 +161,12 @@ fun BibleScreen(
     onPreviousChapter: () -> Unit,
     onNextChapter: () -> Unit,
     onToggleVerseSelection: (Int) -> Unit,
+    onToggleVerseSelectionForPane: (SplitPaneTarget, Int) -> Unit = { _, v -> onToggleVerseSelection(v) },
     onClearSelection: () -> Unit,
     onToggleBookmarkSelected: () -> Unit,
     onApplyHighlightColor: (String?) -> Unit,
-    onSaveMemoForSelected: (String) -> Unit,
+    onOpenMemoEditorSelected: () -> Unit = {},
+    onOpenMemoEditorForVerse: (verseNumber: Int, pane: SplitPaneTarget) -> Unit = { _, _ -> },
     onBuildCopyTextForSelected: () -> String?,
     onIncreaseFontScale: () -> Unit,
     onDecreaseFontScale: () -> Unit,
@@ -171,6 +179,20 @@ fun BibleScreen(
     onClearSnackbar: () -> Unit,
     onUndoSnackbar: () -> Unit = {},
     onShowMessage: (String) -> Unit,
+    onSelectWindow: (String) -> Unit = {},
+    onOpenWindowMenu: (String) -> Unit = {},
+    onAddWindow: () -> Unit = {},
+    onDuplicateWindow: (String) -> Unit = {},
+    onOpenRenameWindow: (String) -> Unit = {},
+    onRenameWindow: (String, String?) -> Unit = { _, _ -> },
+    onCloseWindow: (String) -> Unit = {},
+    onEnterSplitMode: (anchorWindowId: String?) -> Unit = {},
+    onExitSplitMode: (keepPane: SplitPaneTarget) -> Unit = {},
+    onFocusSplitPane: (SplitPaneTarget) -> Unit = {},
+    onSelectWindowForPane: (SplitPaneTarget, String) -> Unit = { _, _ -> },
+    onAddWindowForPane: (SplitPaneTarget) -> Unit = {},
+    onMoveWindowToOtherPane: (String) -> Unit = {},
+    onSwapSplitPanes: () -> Unit = {},
     onAutoScrollActiveChanged: (Boolean) -> Unit = {},
     stopAutoScrollSignal: Int = 0,
     onRetry: () -> Unit,
@@ -202,6 +224,10 @@ fun BibleScreen(
     }
 
     val successContent = (uiState as? BibleUiState.Success)?.content
+    val secondaryPaneForSplit = successContent?.secondaryPane
+    val isInSplitMode = successContent != null &&
+        successContent.isSplitMode &&
+        secondaryPaneForSplit != null
     val hasHeaderIntroIcon = successContent != null &&
         successContent.chapter > 1 &&
         successContent.bookIntroduction != null
@@ -210,12 +236,79 @@ fun BibleScreen(
         !isAutoScrolling &&
         successContent.selectedVerses.isEmpty()
 
+    val hasTabStrip = successContent != null && successContent.windows.isNotEmpty()
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
+        if (isInSplitMode && successContent != null && secondaryPaneForSplit != null) {
+            val primaryPane = BiblePaneContent(
+                windowId = successContent.activeWindowId,
+                currentBook = successContent.currentBook,
+                chapter = successContent.chapter,
+                primaryTranslation = successContent.primaryTranslation,
+                secondaryTranslation = successContent.secondaryTranslation,
+                availableChapters = successContent.availableChapters,
+                verses = successContent.verses,
+                memos = successContent.memos,
+            )
+            BibleSplitScreenLayout(
+                windows = successContent.windows,
+                windowTabLabels = successContent.windowTabLabels,
+                windowPaneGroups = successContent.windowPaneGroups,
+                primaryPane = primaryPane,
+                secondaryPane = secondaryPaneForSplit,
+                activePane = successContent.activeSplitPane,
+                selectedVerses = successContent.selectedVerses,
+                selectionPane = successContent.selectionPane,
+                fontScaleMultiplier = successContent.userFontScale * baseScriptureScale,
+                onFocusPane = onFocusSplitPane,
+                onToggleVerseSelectionForPane = onToggleVerseSelectionForPane,
+                onClearSelection = onClearSelection,
+                onSelectWindowForPane = onSelectWindowForPane,
+                onAddWindowForPane = onAddWindowForPane,
+                onMoveWindowToOtherPane = onMoveWindowToOtherPane,
+                onSwapSplitPanes = onSwapSplitPanes,
+                splitSwapCount = successContent.splitSwapCount,
+                onRequestRenameWindow = onOpenRenameWindow,
+                onDuplicateWindow = onDuplicateWindow,
+                onCloseWindow = onCloseWindow,
+                onOpenSearchForPane = { pane ->
+                    onFocusSplitPane(pane)
+                    onOpenSearchPage()
+                },
+                onOpenTranslationsForPane = { pane ->
+                    onFocusSplitPane(pane)
+                    onOpenTranslationsPage()
+                },
+                onPreviousChapter = onPreviousChapter,
+                onNextChapter = onNextChapter,
+                onDecreaseFont = onDecreaseFontScale,
+                onIncreaseFont = onIncreaseFontScale,
+                onOpenMemoForVerse = { pane, verseNumber ->
+                    onOpenMemoEditorForVerse(verseNumber, pane)
+                },
+                onExitSplit = onExitSplitMode,
+            )
+        } else {
         Column(modifier = Modifier.fillMaxSize()) {
+            // GoodNotes 스타일 멀티 성경 창 탭 스트립 (Phase 2.5c)
+            if (hasTabStrip) {
+                BibleWindowTabStrip(
+                    windows = successContent.windows,
+                    activeWindowId = successContent.activeWindowId,
+                    labels = successContent.windowTabLabels,
+                    onSelectWindow = onSelectWindow,
+                    onAddWindow = onAddWindow,
+                    onEnterSplitMode = onEnterSplitMode,
+                    onRequestRenameWindow = onOpenRenameWindow,
+                    onDuplicateWindow = onDuplicateWindow,
+                    onCloseWindow = onCloseWindow,
+                )
+            }
+
             // 상단 2-pill 헤더: [책·장 ▾] + [1차/2차 역본 ▾] + (2장 이상) 이해하기
             BibleReaderTopBar(
                 title = when (uiState) {
@@ -226,6 +319,7 @@ fun BibleScreen(
                 secondaryTranslationName = successContent?.secondaryTranslation?.name,
                 showIntroAction = hasHeaderIntroIcon,
                 isUtilityBarExpanded = isUtilityBarExpanded,
+                applyStatusBarPadding = !hasTabStrip,
                 onTitleClick = {
                     if (uiState is BibleUiState.Success) {
                         onOpenSearchPage()
@@ -439,6 +533,7 @@ fun BibleScreen(
                             state = listState,
                             modifier = Modifier
                                 .fillMaxSize()
+                                .horizontalSafeDrawingPadding()
                                 .nestedScroll(toolbarNestedScroll),
                             contentPadding = PaddingValues(
                                 start = HandadeulSpacing.sm,
@@ -504,7 +599,9 @@ fun BibleScreen(
                                         }
                                         onOpenSheet(BibleActiveSheet.VisualMedia, attachment)
                                     },
-                                    onMemoClick = { onOpenSheet(BibleActiveSheet.MemoEditor, null) },
+                                    onMemoClick = {
+                                        onOpenMemoEditorForVerse(verse.verseNumber, SplitPaneTarget.PRIMARY)
+                                    },
                                 )
                             }
 
@@ -547,9 +644,15 @@ fun BibleScreen(
                             onClearSnackbar()
                         }
                     }
+                }
+            }
+        }
+        }
 
-                    // 모달 최소화: 3D 메타 미리보기 & 메모 작성(Step B에서 전용 전체 페이지 리치 에디터로 업그레이드 예정)
-                    when (content.activeSheet) {
+        // 모달 최소화: 3D 메타 미리보기, 탭 관리, 탭 이름 변경 (분할 모드/일반 모드 모두 동작)
+        if (successContent != null) {
+            val content = successContent
+            when (content.activeSheet) {
                         BibleActiveSheet.VisualMedia -> {
                             val attachment = content.selectedMediaAttachment
                             HandadeulBottomSheet(
@@ -592,53 +695,94 @@ fun BibleScreen(
                             }
                         }
 
-                        BibleActiveSheet.MemoEditor -> {
-                            var memoText by remember { mutableStateOf("") }
-                            HandadeulBottomSheet(
+                        BibleActiveSheet.RenameWindowTab -> {
+                            val targetId = content.menuTargetWindowId ?: content.activeWindowId
+                            val existingLabel = content.windows.firstOrNull { it.id == targetId }?.label.orEmpty()
+                            var labelInput by remember(targetId, existingLabel) { mutableStateOf(existingLabel) }
+                            AlertDialog(
                                 onDismissRequest = onDismissSheet,
-                                isFormSheet = true,
-                                title = "구절 메모 작성",
-                            ) {
-                                HandadeulTextField(
-                                    value = memoText,
-                                    onValueChange = { memoText = it },
-                                    placeholder = "묵상 내용을 남겨보세요",
-                                    singleLine = false,
-                                )
-                                HandadeulSheetActionRow(
-                                    cancelText = "취소",
-                                    confirmText = "저장",
-                                    confirmEnabled = memoText.isNotBlank(),
-                                    onCancel = onDismissSheet,
-                                    onConfirm = {
-                                        onSaveMemoForSelected(memoText)
-                                        onDismissSheet()
-                                    },
-                                )
-                            }
+                                shape = RoundedCornerShape(HandadeulRadii.lg),
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                title = {
+                                    Text(
+                                        text = "탭 이름 지정",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                },
+                                text = {
+                                    HandadeulTextField(
+                                        value = labelInput,
+                                        onValueChange = { labelInput = it },
+                                        placeholder = "비워두면 책·장 이름으로 표시됩니다",
+                                        singleLine = true,
+                                    )
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = onDismissSheet) {
+                                        Text(
+                                            text = "취소",
+                                            color = HandadeulTheme.colors.textMuted,
+                                        )
+                                    }
+                                },
+                                confirmButton = {
+                                    TextButton(onClick = { onRenameWindow(targetId, labelInput) }) {
+                                        Text(
+                                            text = "저장",
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                },
+                            )
                         }
 
+                        BibleActiveSheet.WindowTabMenu,
+                        BibleActiveSheet.MemoEditor,
                         BibleActiveSheet.None,
                         BibleActiveSheet.QuickJump,
                         BibleActiveSheet.TranslationPicker,
                         BibleActiveSheet.BookIntro,
                         -> Unit
-                    }
-                }
+            }
+        }
+
+        // 스낵바 자동 해제 (일반/분할 모드 모두 동작 — 실행 취소 버튼 포함 시 3초 유지)
+        val toastMsg = successContent?.snackbarMessage
+        val toastHasAction = successContent?.snackbarActionLabel != null
+        if (toastMsg != null) {
+            LaunchedEffect(toastMsg, toastHasAction) {
+                kotlinx.coroutines.delay(if (toastHasAction) 3000L else 2000L)
+                onClearSnackbar()
             }
         }
 
         // 선택된 구절이 있을 때 나타나는 하단 고정 액션 패널 (6색 하이라이트 + 5종 액션)
-        val activeHighlightKeys = remember(successContent?.verses, successContent?.selectedVerses) {
+        val selectionSourceVerses = remember(
+            successContent?.verses,
+            successContent?.secondaryPane?.verses,
+            successContent?.selectionPane,
+            isInSplitMode,
+        ) {
+            when {
+                successContent == null -> emptyList()
+                isInSplitMode && successContent.selectionPane == SplitPaneTarget.SECONDARY ->
+                    successContent.secondaryPane?.verses.orEmpty()
+                else -> successContent.verses
+            }
+        }
+        val activeHighlightKeys = remember(selectionSourceVerses, successContent?.selectedVerses) {
             if (successContent == null) emptySet()
-            else successContent.verses
+            else selectionSourceVerses
                 .filter { it.verseNumber in successContent.selectedVerses }
                 .mapNotNull { it.highlightColorKey }
                 .toSet()
         }
         val activeHighlightKey = if (activeHighlightKeys.size == 1) activeHighlightKeys.first() else null
-        val anySelectedBookmarked = remember(successContent?.verses, successContent?.selectedVerses) {
-            successContent?.verses?.any { it.verseNumber in successContent.selectedVerses && it.isBookmarked } == true
+        val anySelectedBookmarked = remember(selectionSourceVerses, successContent?.selectedVerses) {
+            successContent != null && selectionSourceVerses.any {
+                it.verseNumber in successContent.selectedVerses && it.isBookmarked
+            }
         }
 
         AnimatedVisibility(
@@ -677,7 +821,7 @@ fun BibleScreen(
                     onShowMessage("다국어 형태소 사전은 Phase 5에서 연결됩니다.")
                 },
                 onToggleBookmark = onToggleBookmarkSelected,
-                onOpenMemo = { onOpenSheet(BibleActiveSheet.MemoEditor, null) },
+                onOpenMemo = onOpenMemoEditorSelected,
                 onShare = {
                     onBuildCopyTextForSelected()?.let { copied ->
                         clipboardManager.setText(AnnotatedString(copied))
@@ -762,6 +906,7 @@ private fun BibleReaderTopBar(
     secondaryTranslationName: String?,
     showIntroAction: Boolean,
     isUtilityBarExpanded: Boolean,
+    applyStatusBarPadding: Boolean = true,
     onTitleClick: () -> Unit,
     onOpenIntro: () -> Unit,
     onOpenTranslations: () -> Unit,
@@ -778,7 +923,8 @@ private fun BibleReaderTopBar(
         modifier = Modifier
             .fillMaxWidth()
             .background(extendedColors.backgroundTinted)
-            .statusBarsPadding()
+            .then(if (applyStatusBarPadding) Modifier.statusBarsPadding() else Modifier)
+            .horizontalSafeDrawingPadding()
             .height(IntrinsicSize.Min)
             .padding(
                 start = HandadeulSpacing.md,
@@ -922,6 +1068,7 @@ private fun BibleUtilityBar(
         modifier = Modifier
             .fillMaxWidth()
             .background(extendedColors.backgroundTinted)
+            .horizontalSafeDrawingPadding()
             .padding(
                 horizontal = HandadeulSpacing.md,
                 vertical = HandadeulSpacing.xs,
@@ -1036,6 +1183,7 @@ private fun AutoScrollBottomDock(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .horizontalSafeDrawingPadding()
                 .navigationBarsPadding(),
         ) {
             HorizontalDivider(
@@ -1248,172 +1396,348 @@ private fun VerseSelectionBottomPanel(
         tonalElevation = HandadeulElevation.flat,
         shadowElevation = HandadeulElevation.floatingDock,
     ) {
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
+                .horizontalSafeDrawingPadding()
                 .navigationBarsPadding(),
         ) {
-            HorizontalDivider(
-                thickness = HandadeulBorders.defaultWidth,
-                color = extendedColors.divider,
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        horizontal = HandadeulSpacing.md,
-                        vertical = HandadeulSpacing.xs,
-                    ),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "${selectedCount}절 선택됨",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = extendedColors.textMuted,
-                )
-                Surface(
-                    onClick = onClearSelection,
-                    shape = HandadeulRadii.Chip,
-                    color = extendedColors.surfaceSubtle,
-                    contentColor = colorScheme.onSurfaceVariant,
-                    tonalElevation = HandadeulElevation.flat,
-                    shadowElevation = HandadeulElevation.flat,
-                ) {
-                    Text(
-                        text = "선택 해제",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(
-                            horizontal = HandadeulSpacing.sm,
-                            vertical = HandadeulSpacing.xs,
-                        ),
-                    )
-                }
-            }
+            val isLandscapeDock = maxWidth >= HandadeulSizes.landscapeSearchBreakpoint
 
-            // 6색 하이라이트 팔레트 + 지우기
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = HandadeulSpacing.sm),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(HandadeulSizes.minTouchTarget)
-                        .clip(CircleShape)
-                        .clickable(
-                            role = Role.Button,
-                            onClickLabel = "하이라이트 지우기",
-                            onClick = { onApplyHighlightColor(null) },
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(Res.drawable.ic_block),
-                        contentDescription = "하이라이트 지우기",
-                        modifier = Modifier.size(HandadeulSizes.highlightSwatchSize),
-                        tint = extendedColors.recordingAccent,
+            if (isLandscapeDock) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    HorizontalDivider(
+                        thickness = HandadeulBorders.defaultWidth,
+                        color = extendedColors.divider,
                     )
-                }
-
-                VerseHighlightColor.entries.forEach { colorEnum ->
-                    val tokens = extendedColors.highlightPalette[colorEnum] ?: return@forEach
-                    val isActive = activeHighlightKey == colorEnum.key
-                    val swatchScale by animateFloatAsState(
-                        targetValue = if (isActive) 1.12f else 1.0f,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessMedium,
-                        ),
-                        label = "highlightSwatchScale",
-                    )
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .size(HandadeulSizes.minTouchTarget)
-                            .clip(CircleShape)
-                            .clickable(
-                                role = Role.Button,
-                                onClickLabel = "${colorEnum.key} 하이라이트",
-                                onClick = { onApplyHighlightColor(colorEnum.key) },
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = HandadeulSpacing.sm,
+                                vertical = HandadeulSpacing.xs,
                             ),
-                        contentAlignment = Alignment.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        // 좌측: 선택 절 수 + 닫기(해제) 컴팩트 필
+                        Surface(
+                            onClick = onClearSelection,
+                            shape = HandadeulRadii.Chip,
+                            color = extendedColors.surfaceSubtle,
+                            contentColor = colorScheme.onSurfaceVariant,
+                            tonalElevation = HandadeulElevation.flat,
+                            shadowElevation = HandadeulElevation.flat,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(
+                                    start = HandadeulSpacing.sm,
+                                    end = HandadeulSpacing.xs,
+                                    top = HandadeulSpacing.xs,
+                                    bottom = HandadeulSpacing.xs,
+                                ),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xxs),
+                            ) {
+                                Text(
+                                    text = "${selectedCount}절",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = colorScheme.onSurface,
+                                    maxLines = 1,
+                                )
+                                Icon(
+                                    painter = painterResource(Res.drawable.ic_close),
+                                    contentDescription = "선택 해제",
+                                    modifier = Modifier.size(HandadeulSizes.tabCloseIconSize),
+                                    tint = extendedColors.textMuted,
+                                )
+                            }
+                        }
+
+                        // 중앙: 컴팩트 지우기 + 6색 하이라이트 팔레트
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xxs),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(HandadeulSizes.compactSwatchTouchSize)
+                                    .clip(CircleShape)
+                                    .clickable(
+                                        role = Role.Button,
+                                        onClickLabel = "하이라이트 지우기",
+                                        onClick = { onApplyHighlightColor(null) },
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    painter = painterResource(Res.drawable.ic_block),
+                                    contentDescription = "하이라이트 지우기",
+                                    modifier = Modifier.size(HandadeulSizes.compactSwatchSize),
+                                    tint = extendedColors.recordingAccent,
+                                )
+                            }
+                            VerseHighlightColor.entries.forEach { colorEnum ->
+                                val tokens = extendedColors.highlightPalette[colorEnum] ?: return@forEach
+                                val isActive = activeHighlightKey == colorEnum.key
+                                val swatchScale by animateFloatAsState(
+                                    targetValue = if (isActive) 1.12f else 1.0f,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                        stiffness = Spring.StiffnessMedium,
+                                    ),
+                                    label = "compactHighlightSwatchScale",
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(HandadeulSizes.compactSwatchTouchSize)
+                                        .clip(CircleShape)
+                                        .clickable(
+                                            role = Role.Button,
+                                            onClickLabel = "${colorEnum.key} 하이라이트",
+                                            onClick = { onApplyHighlightColor(colorEnum.key) },
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(HandadeulSizes.compactSwatchSize)
+                                            .graphicsLayer {
+                                                scaleX = swatchScale
+                                                scaleY = swatchScale
+                                            }
+                                            .clip(CircleShape)
+                                            .background(tokens.swatch)
+                                            .border(
+                                                width = if (isActive) {
+                                                    HandadeulBorders.selectedWidth
+                                                } else {
+                                                    HandadeulBorders.defaultWidth
+                                                },
+                                                color = if (isActive) {
+                                                    colorScheme.primary
+                                                } else {
+                                                    colorScheme.outlineVariant
+                                                },
+                                                shape = CircleShape,
+                                            ),
+                                    )
+                                }
+                            }
+                        }
+
+                        // 세로 구분선
+                        Box(
+                            modifier = Modifier
+                                .width(HandadeulBorders.defaultWidth)
+                                .height(HandadeulSizes.landscapeDockDividerHeight)
+                                .background(extendedColors.divider),
+                        )
+
+                        // 우측: 5종 컴팩트 액션 버튼
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xxs),
+                        ) {
+                            SelectionActionButton(
+                                iconRes = Res.drawable.ic_content_copy,
+                                label = "복사",
+                                onClick = onCopy,
+                                modifier = Modifier.defaultMinSize(minWidth = HandadeulSizes.compactSelectionActionWidth),
+                            )
+                            SelectionActionButton(
+                                iconRes = Res.drawable.ic_import_contacts,
+                                label = "사전",
+                                onClick = onOpenDictionary,
+                                modifier = Modifier.defaultMinSize(minWidth = HandadeulSizes.compactSelectionActionWidth),
+                            )
+                            SelectionActionButton(
+                                iconRes = Res.drawable.ic_bookmark,
+                                label = "북마크",
+                                emphasize = isAnyBookmarked,
+                                onClick = onToggleBookmark,
+                                modifier = Modifier.defaultMinSize(minWidth = HandadeulSizes.compactSelectionActionWidth),
+                            )
+                            SelectionActionButton(
+                                iconRes = Res.drawable.ic_edit,
+                                label = "메모",
+                                onClick = onOpenMemo,
+                                modifier = Modifier.defaultMinSize(minWidth = HandadeulSizes.compactSelectionActionWidth),
+                            )
+                            SelectionActionButton(
+                                iconRes = Res.drawable.ic_share,
+                                label = "공유",
+                                onClick = onShare,
+                                modifier = Modifier.defaultMinSize(minWidth = HandadeulSizes.compactSelectionActionWidth),
+                            )
+                        }
+                    }
+                }
+            } else {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    HorizontalDivider(
+                        thickness = HandadeulBorders.defaultWidth,
+                        color = extendedColors.divider,
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = HandadeulSpacing.md,
+                                vertical = HandadeulSpacing.xs,
+                            ),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "${selectedCount}절 선택됨",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = extendedColors.textMuted,
+                        )
+                        Surface(
+                            onClick = onClearSelection,
+                            shape = HandadeulRadii.Chip,
+                            color = extendedColors.surfaceSubtle,
+                            contentColor = colorScheme.onSurfaceVariant,
+                            tonalElevation = HandadeulElevation.flat,
+                            shadowElevation = HandadeulElevation.flat,
+                        ) {
+                            Text(
+                                text = "선택 해제",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(
+                                    horizontal = HandadeulSpacing.sm,
+                                    vertical = HandadeulSpacing.xs,
+                                ),
+                            )
+                        }
+                    }
+
+                    // 6색 하이라이트 팔레트 + 지우기
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = HandadeulSpacing.sm),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(HandadeulSizes.highlightSwatchSize)
-                                .graphicsLayer {
-                                    scaleX = swatchScale
-                                    scaleY = swatchScale
-                                }
+                                .size(HandadeulSizes.minTouchTarget)
                                 .clip(CircleShape)
-                                .background(tokens.swatch)
-                                .then(
-                                    if (isActive) {
-                                        Modifier.border(
-                                            width = HandadeulBorders.selectedWidth,
-                                            color = colorScheme.primary,
-                                            shape = CircleShape,
-                                        )
-                                    } else {
-                                        Modifier.border(
-                                            width = HandadeulBorders.defaultWidth,
-                                            color = colorScheme.outlineVariant,
-                                            shape = CircleShape,
-                                        )
-                                    },
+                                .clickable(
+                                    role = Role.Button,
+                                    onClickLabel = "하이라이트 지우기",
+                                    onClick = { onApplyHighlightColor(null) },
                                 ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painter = painterResource(Res.drawable.ic_block),
+                                contentDescription = "하이라이트 지우기",
+                                modifier = Modifier.size(HandadeulSizes.highlightSwatchSize),
+                                tint = extendedColors.recordingAccent,
+                            )
+                        }
+
+                        VerseHighlightColor.entries.forEach { colorEnum ->
+                            val tokens = extendedColors.highlightPalette[colorEnum] ?: return@forEach
+                            val isActive = activeHighlightKey == colorEnum.key
+                            val swatchScale by animateFloatAsState(
+                                targetValue = if (isActive) 1.12f else 1.0f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMedium,
+                                ),
+                                label = "highlightSwatchScale",
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(HandadeulSizes.minTouchTarget)
+                                    .clip(CircleShape)
+                                    .clickable(
+                                        role = Role.Button,
+                                        onClickLabel = "${colorEnum.key} 하이라이트",
+                                        onClick = { onApplyHighlightColor(colorEnum.key) },
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(HandadeulSizes.highlightSwatchSize)
+                                        .graphicsLayer {
+                                            scaleX = swatchScale
+                                            scaleY = swatchScale
+                                        }
+                                        .clip(CircleShape)
+                                        .background(tokens.swatch)
+                                        .then(
+                                            if (isActive) {
+                                                Modifier.border(
+                                                    width = HandadeulBorders.selectedWidth,
+                                                    color = colorScheme.primary,
+                                                    shape = CircleShape,
+                                                )
+                                            } else {
+                                                Modifier.border(
+                                                    width = HandadeulBorders.defaultWidth,
+                                                    color = colorScheme.outlineVariant,
+                                                    shape = CircleShape,
+                                                )
+                                            },
+                                        ),
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(
+                        thickness = HandadeulBorders.defaultWidth,
+                        color = extendedColors.divider,
+                    )
+
+                    // 5종 액션 바 (복사 / 사전 / 북마크 / 메모 / 공유)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = HandadeulSpacing.xs),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SelectionActionButton(
+                            iconRes = Res.drawable.ic_content_copy,
+                            label = "복사",
+                            onClick = onCopy,
+                            modifier = Modifier.weight(1f),
+                        )
+                        SelectionActionButton(
+                            iconRes = Res.drawable.ic_import_contacts,
+                            label = "사전",
+                            onClick = onOpenDictionary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        SelectionActionButton(
+                            iconRes = Res.drawable.ic_bookmark,
+                            label = "북마크",
+                            emphasize = isAnyBookmarked,
+                            onClick = onToggleBookmark,
+                            modifier = Modifier.weight(1f),
+                        )
+                        SelectionActionButton(
+                            iconRes = Res.drawable.ic_edit,
+                            label = "메모",
+                            onClick = onOpenMemo,
+                            modifier = Modifier.weight(1f),
+                        )
+                        SelectionActionButton(
+                            iconRes = Res.drawable.ic_share,
+                            label = "공유",
+                            onClick = onShare,
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
-            }
-
-            HorizontalDivider(
-                thickness = HandadeulBorders.defaultWidth,
-                color = extendedColors.divider,
-            )
-
-            // 5종 액션 바 (복사 / 사전 / 북마크 / 메모 / 공유)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = HandadeulSpacing.xs),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                SelectionActionButton(
-                    iconRes = Res.drawable.ic_content_copy,
-                    label = "복사",
-                    onClick = onCopy,
-                    modifier = Modifier.weight(1f),
-                )
-                SelectionActionButton(
-                    iconRes = Res.drawable.ic_import_contacts,
-                    label = "사전",
-                    onClick = onOpenDictionary,
-                    modifier = Modifier.weight(1f),
-                )
-                SelectionActionButton(
-                    iconRes = Res.drawable.ic_bookmark,
-                    label = "북마크",
-                    emphasize = isAnyBookmarked,
-                    onClick = onToggleBookmark,
-                    modifier = Modifier.weight(1f),
-                )
-                SelectionActionButton(
-                    iconRes = Res.drawable.ic_edit,
-                    label = "메모",
-                    onClick = onOpenMemo,
-                    modifier = Modifier.weight(1f),
-                )
-                SelectionActionButton(
-                    iconRes = Res.drawable.ic_share,
-                    label = "공유",
-                    onClick = onShare,
-                    modifier = Modifier.weight(1f),
-                )
             }
         }
     }
@@ -1470,6 +1794,55 @@ private fun SelectionActionButton(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+private data class WindowMenuOption(
+    val iconRes: DrawableResource,
+    val label: String,
+    val destructive: Boolean = false,
+    val onClick: () -> Unit,
+)
+
+@Composable
+private fun WindowMenuOptionRow(
+    iconRes: DrawableResource,
+    label: String,
+    destructive: Boolean = false,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val tint = if (destructive) colorScheme.error else colorScheme.onSurface
+    Surface(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(HandadeulRadii.md),
+        color = colorScheme.surface,
+        border = BorderStroke(HandadeulBorders.defaultWidth, colorScheme.outlineVariant),
+        tonalElevation = HandadeulElevation.flat,
+        shadowElevation = HandadeulElevation.flat,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = HandadeulSizes.minTouchTarget)
+                .padding(horizontal = HandadeulSpacing.md, vertical = HandadeulSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                modifier = Modifier.size(HandadeulSizes.iconInline),
+                tint = tint,
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = tint,
+            )
+        }
     }
 }
 
@@ -1567,7 +1940,6 @@ private fun BibleScreenLightPreview() {
             onClearSelection = {},
             onToggleBookmarkSelected = {},
             onApplyHighlightColor = {},
-            onSaveMemoForSelected = {},
             onBuildCopyTextForSelected = { null },
             onIncreaseFontScale = {},
             onDecreaseFontScale = {},
@@ -1602,7 +1974,6 @@ private fun BibleScreenDarkSelectionPreview() {
             onClearSelection = {},
             onToggleBookmarkSelected = {},
             onApplyHighlightColor = {},
-            onSaveMemoForSelected = {},
             onBuildCopyTextForSelected = { null },
             onIncreaseFontScale = {},
             onDecreaseFontScale = {},
