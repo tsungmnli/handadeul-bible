@@ -160,8 +160,11 @@ class DualDatabaseTest {
         assertEquals(1, counts.bookmarkCount)
         assertEquals(1, counts.memoCount)
 
-        repo.toggleHighlight(1, 1, 2, enabled = true, timestampMs = 600L)
-        assertEquals(setOf(2), repo.getHighlightedVerses(1, 1))
+        repo.setHighlight(1, 1, 2, colorKey = "yellow", timestampMs = 600L)
+        repo.setHighlight(1, 1, 3, colorKey = "mint", timestampMs = 610L)
+        assertEquals(mapOf(2 to "yellow", 3 to "mint"), repo.getHighlightedVerses(1, 1))
+        repo.setHighlight(1, 1, 2, colorKey = null, timestampMs = 620L)
+        assertEquals(mapOf(3 to "mint"), repo.getHighlightedVerses(1, 1))
         assertEquals(setOf(1), repo.getBookmarkedVerses(1, 1))
         assertEquals(1, repo.getChapterMemos(1, 1).size)
     }

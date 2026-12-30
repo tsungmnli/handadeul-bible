@@ -10,6 +10,13 @@ import com.tsungmn.handadeulbible.domain.model.VerseMemoItem
 import com.tsungmn.handadeulbible.domain.model.VisualMediaAttachment
 import com.tsungmn.handadeulbible.ui.theme.HandadeulScriptType
 
+enum class VerseGroupPosition {
+    None,
+    Start,
+    Middle,
+    End,
+}
+
 @Immutable
 data class BibleVerseUiModel(
     val verseNumber: Int,
@@ -18,11 +25,15 @@ data class BibleVerseUiModel(
     val primaryScriptType: HandadeulScriptType,
     val secondaryScriptType: HandadeulScriptType,
     val isBookmarked: Boolean,
-    val isHighlighted: Boolean,
+    val highlightColorKey: String? = null,
     val memoCount: Int,
+    val memoGroupPosition: VerseGroupPosition = VerseGroupPosition.None,
     val hasVisualMedia: Boolean,
     val relatedSermonCount: Int,
-)
+) {
+    val isHighlighted: Boolean
+        get() = highlightColorKey != null
+}
 
 enum class BibleActiveSheet {
     None,
@@ -47,6 +58,8 @@ data class BibleContentState(
     val verses: List<BibleVerseUiModel>,
     val memos: List<VerseMemoItem>,
     val selectedVerses: Set<Int> = emptySet(),
+    val selectionModeState: VerseSelectionModeState = VerseSelectionModeState.Idle,
+    val lockedGroupRange: IntRange? = null,
     val userFontScale: Float = 1.0f,
     val relatedSermonCount: Int = 0,
     val chapterMediaAttachments: List<VisualMediaAttachment> = emptyList(),
@@ -59,6 +72,7 @@ data class BibleContentState(
     val activeSheet: BibleActiveSheet = BibleActiveSheet.None,
     val selectedMediaAttachment: VisualMediaAttachment? = null,
     val snackbarMessage: String? = null,
+    val snackbarActionLabel: String? = null,
 )
 
 @Immutable

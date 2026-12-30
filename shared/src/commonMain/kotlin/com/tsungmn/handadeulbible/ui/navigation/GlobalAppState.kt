@@ -31,6 +31,7 @@ data class MiniPlayerState(
 data class GlobalAppState(
     val themeMode: HandadeulThemeMode = HandadeulThemeMode.SYSTEM,
     val isWorshipMode: Boolean = false,
+    val baseScriptureScale: Float = DEFAULT_SCRIPTURE_SCALE,
     val isRecordingActive: Boolean = false,
     val uiLanguageCode: String = "ko",
     val miniPlayer: MiniPlayerState = MiniPlayerState(),
@@ -49,11 +50,16 @@ fun GlobalAppState.resolveDarkTheme(systemDark: Boolean): Boolean {
 }
 
 /**
- * 예배 모드 활성화 시 원거리·어두운 조명 가독성을 위해 성경 본문 글자를 1단계 확대합니다.
+ * 기본 말씀 글자 크기를 기준으로, 예배 모드 활성화 시 원거리·어두운 조명 가독성을 위해 1단계 추가 확대합니다.
  */
 fun GlobalAppState.resolveScriptureScale(): Float {
-    return if (isWorshipMode) WORSHIP_SCRIPTURE_SCALE else DEFAULT_SCRIPTURE_SCALE
+    return if (isWorshipMode) {
+        (baseScriptureScale * WORSHIP_SCRIPTURE_SCALE).coerceAtMost(MAX_SCRIPTURE_SCALE)
+    } else {
+        baseScriptureScale
+    }
 }
 
 private const val DEFAULT_SCRIPTURE_SCALE = 1.0f
 private const val WORSHIP_SCRIPTURE_SCALE = 1.15f
+private const val MAX_SCRIPTURE_SCALE = 1.50f

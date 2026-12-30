@@ -83,6 +83,20 @@ private object HandadeulPalette {
     val LightOnVerseHighlight = Color(0xFF1C1B1F)
     val LightScrim = Color(0x66000000)
 
+    // Light 6-color verse highlight palette
+    val LightHighlightYellowContainer = Color(0xFFFFF0B3)
+    val LightHighlightYellowSwatch = Color(0xFFF7D560)
+    val LightHighlightPeachContainer = Color(0xFFFFDCC2)
+    val LightHighlightPeachSwatch = Color(0xFFF5B27E)
+    val LightHighlightCoralContainer = Color(0xFFFFCCCC)
+    val LightHighlightCoralSwatch = Color(0xFFF28B82)
+    val LightHighlightPinkContainer = Color(0xFFFACAE2)
+    val LightHighlightPinkSwatch = Color(0xFFF288B8)
+    val LightHighlightMintContainer = Color(0xFFC4F0E0)
+    val LightHighlightMintSwatch = Color(0xFF6DD4AE)
+    val LightHighlightSkyContainer = Color(0xFFC7E5FF)
+    val LightHighlightSkySwatch = Color(0xFF7BBDF5)
+
     // Dark (harmonized indigo-slate palette, WCAG AA >= 4.5:1)
     val DarkPrimary = Color(0xFFB8BAFF)
     val DarkOnPrimary = Color(0xFF1E1F4B)
@@ -114,6 +128,21 @@ private object HandadeulPalette {
     val DarkVerseHighlight = Color(0xFF5A4C1E)
     val DarkOnVerseHighlight = Color(0xFFFFF6D6)
     val DarkScrim = Color(0x99000000)
+
+    // Dark 6-color verse highlight palette (low glare, WCAG AA >= 4.5:1)
+    val DarkHighlightContent = Color(0xFFF2F2FA)
+    val DarkHighlightYellowContainer = Color(0xFF4D411A)
+    val DarkHighlightYellowSwatch = Color(0xFFE6C86E)
+    val DarkHighlightPeachContainer = Color(0xFF52361F)
+    val DarkHighlightPeachSwatch = Color(0xFFE6A26C)
+    val DarkHighlightCoralContainer = Color(0xFF542929)
+    val DarkHighlightCoralSwatch = Color(0xFFE6837D)
+    val DarkHighlightPinkContainer = Color(0xFF4E273E)
+    val DarkHighlightPinkSwatch = Color(0xFFE080B2)
+    val DarkHighlightMintContainer = Color(0xFF1D473B)
+    val DarkHighlightMintSwatch = Color(0xFF6AC8A6)
+    val DarkHighlightSkyContainer = Color(0xFF1E3D59)
+    val DarkHighlightSkySwatch = Color(0xFF74B2EB)
 }
 
 val HandadeulLightColorScheme: ColorScheme = lightColorScheme(
@@ -161,6 +190,34 @@ val HandadeulDarkColorScheme: ColorScheme = darkColorScheme(
 )
 
 /**
+ * 다중 색상 하이라이트 시맨틱 키 (Figma: 성경 구절 하이라이트 6색)
+ */
+enum class VerseHighlightColor(val key: String) {
+    YELLOW("yellow"),
+    PEACH("peach"),
+    CORAL("coral"),
+    PINK("pink"),
+    MINT("mint"),
+    SKY("sky"),
+    ;
+
+    companion object {
+        fun fromKey(key: String?): VerseHighlightColor? = when (key) {
+            null -> null
+            "default" -> YELLOW
+            else -> entries.firstOrNull { it.key == key }
+        }
+    }
+}
+
+@Immutable
+data class VerseHighlightColors(
+    val container: Color,
+    val content: Color,
+    val swatch: Color,
+)
+
+/**
  * Material 3 기본 슬롯으로 표현되지 않는 한다들성경 전용 시맨틱 컬러 토큰
  */
 @Immutable
@@ -181,7 +238,13 @@ data class HandadeulExtendedColors(
     val recordingAccent: Color,
     val verseHighlight: Color,
     val onVerseHighlight: Color,
-)
+    val highlightPalette: Map<VerseHighlightColor, VerseHighlightColors>,
+) {
+    fun highlightFor(key: String?): VerseHighlightColors? {
+        val colorEnum = VerseHighlightColor.fromKey(key) ?: return null
+        return highlightPalette[colorEnum]
+    }
+}
 
 val LightHandadeulExtendedColors = HandadeulExtendedColors(
     selectedSurface = HandadeulPalette.LightSelectedSurface,
@@ -200,6 +263,38 @@ val LightHandadeulExtendedColors = HandadeulExtendedColors(
     recordingAccent = HandadeulPalette.LightRecordingAccent,
     verseHighlight = HandadeulPalette.LightVerseHighlight,
     onVerseHighlight = HandadeulPalette.LightOnVerseHighlight,
+    highlightPalette = mapOf(
+        VerseHighlightColor.YELLOW to VerseHighlightColors(
+            container = HandadeulPalette.LightHighlightYellowContainer,
+            content = HandadeulPalette.LightOnVerseHighlight,
+            swatch = HandadeulPalette.LightHighlightYellowSwatch,
+        ),
+        VerseHighlightColor.PEACH to VerseHighlightColors(
+            container = HandadeulPalette.LightHighlightPeachContainer,
+            content = HandadeulPalette.LightOnVerseHighlight,
+            swatch = HandadeulPalette.LightHighlightPeachSwatch,
+        ),
+        VerseHighlightColor.CORAL to VerseHighlightColors(
+            container = HandadeulPalette.LightHighlightCoralContainer,
+            content = HandadeulPalette.LightOnVerseHighlight,
+            swatch = HandadeulPalette.LightHighlightCoralSwatch,
+        ),
+        VerseHighlightColor.PINK to VerseHighlightColors(
+            container = HandadeulPalette.LightHighlightPinkContainer,
+            content = HandadeulPalette.LightOnVerseHighlight,
+            swatch = HandadeulPalette.LightHighlightPinkSwatch,
+        ),
+        VerseHighlightColor.MINT to VerseHighlightColors(
+            container = HandadeulPalette.LightHighlightMintContainer,
+            content = HandadeulPalette.LightOnVerseHighlight,
+            swatch = HandadeulPalette.LightHighlightMintSwatch,
+        ),
+        VerseHighlightColor.SKY to VerseHighlightColors(
+            container = HandadeulPalette.LightHighlightSkyContainer,
+            content = HandadeulPalette.LightOnVerseHighlight,
+            swatch = HandadeulPalette.LightHighlightSkySwatch,
+        ),
+    ),
 )
 
 val DarkHandadeulExtendedColors = HandadeulExtendedColors(
@@ -219,6 +314,38 @@ val DarkHandadeulExtendedColors = HandadeulExtendedColors(
     recordingAccent = HandadeulPalette.DarkRecordingAccent,
     verseHighlight = HandadeulPalette.DarkVerseHighlight,
     onVerseHighlight = HandadeulPalette.DarkOnVerseHighlight,
+    highlightPalette = mapOf(
+        VerseHighlightColor.YELLOW to VerseHighlightColors(
+            container = HandadeulPalette.DarkHighlightYellowContainer,
+            content = HandadeulPalette.DarkHighlightContent,
+            swatch = HandadeulPalette.DarkHighlightYellowSwatch,
+        ),
+        VerseHighlightColor.PEACH to VerseHighlightColors(
+            container = HandadeulPalette.DarkHighlightPeachContainer,
+            content = HandadeulPalette.DarkHighlightContent,
+            swatch = HandadeulPalette.DarkHighlightPeachSwatch,
+        ),
+        VerseHighlightColor.CORAL to VerseHighlightColors(
+            container = HandadeulPalette.DarkHighlightCoralContainer,
+            content = HandadeulPalette.DarkHighlightContent,
+            swatch = HandadeulPalette.DarkHighlightCoralSwatch,
+        ),
+        VerseHighlightColor.PINK to VerseHighlightColors(
+            container = HandadeulPalette.DarkHighlightPinkContainer,
+            content = HandadeulPalette.DarkHighlightContent,
+            swatch = HandadeulPalette.DarkHighlightPinkSwatch,
+        ),
+        VerseHighlightColor.MINT to VerseHighlightColors(
+            container = HandadeulPalette.DarkHighlightMintContainer,
+            content = HandadeulPalette.DarkHighlightContent,
+            swatch = HandadeulPalette.DarkHighlightMintSwatch,
+        ),
+        VerseHighlightColor.SKY to VerseHighlightColors(
+            container = HandadeulPalette.DarkHighlightSkyContainer,
+            content = HandadeulPalette.DarkHighlightContent,
+            swatch = HandadeulPalette.DarkHighlightSkySwatch,
+        ),
+    ),
 )
 
 val LocalHandadeulColors = staticCompositionLocalOf { LightHandadeulExtendedColors }
@@ -282,6 +409,11 @@ object HandadeulSizes {
     val chapterGridCellSize: Dp = 48.dp
     val bibleBookGridCellMinHeight: Dp = 48.dp
     val bibleModeSwitchHeight: Dp = 48.dp
+    val highlightSwatchSize: Dp = 28.dp
+    val verseGroupBarWidth: Dp = 3.dp
+    val utilityBarPillHeight: Dp = 44.dp
+    val autoScrollSpeedDisplayWidth: Dp = 68.dp
+    val speedStepDotSize: Dp = 6.dp
 }
 
 object HandadeulRadii {

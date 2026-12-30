@@ -221,7 +221,7 @@ FROM verse_bookmarks
 WHERE book_id = ? AND chapter = ?;
 
 selectHighlightsForChapter:
-SELECT verse
+SELECT verse, color_key
 FROM verse_highlights
 WHERE book_id = ? AND chapter = ?;
 

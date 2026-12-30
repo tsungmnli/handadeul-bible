@@ -100,10 +100,15 @@ fun BibleSearchScreen(
     onRequestVerseNumbers: (BibleBookInfo, Int) -> Unit,
     onSelectPassage: (bookId: Int, chapter: Int, verse: Int?) -> Unit,
     onNavigateBack: () -> Unit,
+    initialSearchMode: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     var activeTab by remember { mutableIntStateOf(SEARCH_TAB_BOOK) }
-    var browseMode by remember { mutableStateOf(BibleBookBrowseMode.Canonical) }
+    var browseMode by remember(initialSearchMode) {
+        mutableStateOf(
+            if (initialSearchMode) BibleBookBrowseMode.AlphabeticalSearch else BibleBookBrowseMode.Canonical,
+        )
+    }
     var canonicalTestament by remember {
         mutableStateOf(if (currentBook.testament == "NT") TestamentFilter.NT else TestamentFilter.OT)
     }

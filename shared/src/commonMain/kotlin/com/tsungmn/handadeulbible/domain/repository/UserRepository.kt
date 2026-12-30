@@ -13,8 +13,8 @@ interface UserRepository {
     suspend fun setPreference(key: String, value: String, updatedAtEpochMs: Long)
     suspend fun toggleBookmark(bookId: Int, chapter: Int, verse: Int, enabled: Boolean, timestampMs: Long)
     suspend fun getBookmarkedVerses(bookId: Int, chapter: Int): Set<Int>
-    suspend fun getHighlightedVerses(bookId: Int, chapter: Int): Set<Int>
-    suspend fun toggleHighlight(bookId: Int, chapter: Int, verse: Int, enabled: Boolean, timestampMs: Long)
+    suspend fun getHighlightedVerses(bookId: Int, chapter: Int): Map<Int, String>
+    suspend fun setHighlight(bookId: Int, chapter: Int, verse: Int, colorKey: String?, timestampMs: Long)
     suspend fun getChapterMemos(bookId: Int, chapter: Int): List<VerseMemoItem>
     suspend fun saveMemo(
         id: String,

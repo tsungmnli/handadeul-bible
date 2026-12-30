@@ -1,5 +1,14 @@
 package com.tsungmn.handadeulbible.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -10,8 +19,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,10 +42,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
+import com.tsungmn.handadeulbible.ui.screens.bible.VerseGroupPosition
 import com.tsungmn.handadeulbible.ui.theme.HandadeulBorders
 import com.tsungmn.handadeulbible.ui.theme.HandadeulElevation
 import com.tsungmn.handadeulbible.ui.theme.HandadeulRadii
@@ -40,6 +51,7 @@ import com.tsungmn.handadeulbible.ui.theme.HandadeulScriptType
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSizes
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSpacing
 import com.tsungmn.handadeulbible.ui.theme.HandadeulTheme
+import com.tsungmn.handadeulbible.ui.theme.VerseHighlightColor
 import com.tsungmn.handadeulbible.ui.theme.rememberHandadeulScriptureFontFamily
 import handadeul_bible.shared.generated.resources.Res
 import handadeul_bible.shared.generated.resources.ic_bookmark
@@ -80,7 +92,9 @@ fun VerseBlock(
     selectionMode: VerseSelectionMode = VerseSelectionMode.None,
     isBookmarked: Boolean = false,
     isHighlighted: Boolean = false,
+    highlightColorKey: String? = null,
     memoCount: Int = 0,
+    memoGroupPosition: VerseGroupPosition = VerseGroupPosition.None,
     hasVisualMedia: Boolean = false,
     relatedSermonCount: Int = 0,
     fontScaleMultiplier: Float = 1f,
@@ -96,13 +110,35 @@ fun VerseBlock(
     val primaryFontFamily = rememberHandadeulScriptureFontFamily(primaryScriptType)
     val secondaryFontFamily = rememberHandadeulScriptureFontFamily(secondaryScriptType)
 
-    val containerColor = when {
-        selectionMode == VerseSelectionMode.Selected -> extendedColors.selectedSurface
-        isBookmarked -> colorScheme.surface
-        else -> colorScheme.background
-    }
+    val effectiveHighlightKey = highlightColorKey ?: if (isHighlighted) VerseHighlightColor.YELLOW.key else null
+    val highlightColors = extendedColors.highlightFor(effectiveHighlightKey)
+
+    val containerColor by animateColorAsState(
+        targetValue = when {
+            highlightColors != null -> highlightColors.container
+            selectionMode == VerseSelectionMode.Selected -> extendedColors.selectedSurface
+            isBookmarked -> colorScheme.surface
+            else -> colorScheme.background
+        },
+        animationSpec = tween(durationMillis = 200),
+        label = "verseContainerColor",
+    )
+    val primaryTextColor by animateColorAsState(
+        targetValue = highlightColors?.content ?: colorScheme.onSurface,
+        animationSpec = tween(durationMillis = 200),
+        label = "versePrimaryTextColor",
+    )
+    val secondaryTextColor by animateColorAsState(
+        targetValue = if (highlightColors != null) {
+            highlightColors.content.copy(alpha = 0.85f)
+        } else {
+            colorScheme.onSurfaceVariant
+        },
+        animationSpec = tween(durationMillis = 200),
+        label = "verseSecondaryTextColor",
+    )
     val border = if (selectionMode == VerseSelectionMode.Selected) {
-        BorderStroke(HandadeulBorders.defaultWidth, colorScheme.primary)
+        BorderStroke(HandadeulBorders.selectedWidth, colorScheme.primary)
     } else {
         null
     }
@@ -118,21 +154,6 @@ fun VerseBlock(
         fontSize = scriptureTypography.scriptureSecondary.fontSize * safeScale,
         lineHeight = scriptureTypography.scriptureSecondary.lineHeight * safeScale,
     )
-
-    val annotatedPrimary = buildAnnotatedString {
-        if (isHighlighted) {
-            withStyle(
-                SpanStyle(
-                    background = extendedColors.verseHighlight,
-                    color = extendedColors.onVerseHighlight,
-                ),
-            ) {
-                append(primaryText)
-            }
-        } else {
-            append(primaryText)
-        }
-    }
 
     val hasFooterBadges = isBookmarked || memoCount > 0 || hasVisualMedia || relatedSermonCount > 0
 
@@ -158,6 +179,7 @@ fun VerseBlock(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .height(IntrinsicSize.Min)
                 .padding(
                     horizontal = HandadeulSpacing.sm,
                     vertical = HandadeulSpacing.sm,
@@ -165,6 +187,16 @@ fun VerseBlock(
             horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
             verticalAlignment = Alignment.Top,
         ) {
+            if (memoGroupPosition != VerseGroupPosition.None) {
+                Box(
+                    modifier = Modifier
+                        .width(HandadeulSizes.verseGroupBarWidth)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(HandadeulRadii.xs))
+                        .background(colorScheme.primary.copy(alpha = 0.7f)),
+                )
+            }
+
             // 절 번호 (Pretendard, 25dp 정렬)
             Column(
                 modifier = Modifier.width(HandadeulSizes.verseNumberWidth),
@@ -174,9 +206,19 @@ fun VerseBlock(
                 Text(
                     text = verseNumber.toString(),
                     style = scriptureTypography.verseNumber,
-                    color = colorScheme.onSurfaceVariant,
+                    color = secondaryTextColor,
                 )
-                if (isBookmarked) {
+                AnimatedVisibility(
+                    visible = isBookmarked,
+                    enter = scaleIn(
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMediumLow,
+                        ),
+                    ) + fadeIn(animationSpec = tween(durationMillis = 150)),
+                    exit = scaleOut(animationSpec = tween(durationMillis = 120)) +
+                        fadeOut(animationSpec = tween(durationMillis = 120)),
+                ) {
                     Icon(
                         painter = painterResource(Res.drawable.ic_bookmark),
                         contentDescription = "북마크됨",
@@ -192,15 +234,15 @@ fun VerseBlock(
                 verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
             ) {
                 Text(
-                    text = annotatedPrimary,
+                    text = primaryText,
                     style = primaryStyle,
-                    color = colorScheme.onSurface,
+                    color = primaryTextColor,
                 )
                 if (!secondaryText.isNullOrBlank()) {
                     Text(
                         text = secondaryText,
                         style = secondaryStyle,
-                        color = colorScheme.onSurfaceVariant,
+                        color = secondaryTextColor,
                     )
                 }
 
@@ -235,28 +277,44 @@ fun VerseBlock(
                 }
             }
 
-            // 선택 모드 체크 원
+            // 선택 모드 체크 원 (부드러운 색 채움 + 체크 팝 모션)
             if (selectionMode != VerseSelectionMode.None) {
                 val isSelected = selectionMode == VerseSelectionMode.Selected
+                val circleFill by animateColorAsState(
+                    targetValue = if (isSelected) colorScheme.primary else colorScheme.surface.copy(alpha = 0f),
+                    animationSpec = tween(durationMillis = 160),
+                    label = "verseCheckFill",
+                )
                 Box(
                     modifier = Modifier
                         .padding(top = HandadeulSpacing.xxs, start = HandadeulSpacing.xs)
                         .size(HandadeulSizes.selectionBadgeSize)
                         .clip(CircleShape)
+                        .background(circleFill)
                         .then(
-                            if (isSelected) {
-                                Modifier.background(colorScheme.primary)
-                            } else {
+                            if (!isSelected) {
                                 Modifier.border(
                                     width = HandadeulBorders.selectionCircleWidth,
                                     color = colorScheme.outline,
                                     shape = CircleShape,
                                 )
+                            } else {
+                                Modifier
                             },
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (isSelected) {
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = isSelected,
+                        enter = scaleIn(
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMedium,
+                            ),
+                        ) + fadeIn(animationSpec = tween(durationMillis = 120)),
+                        exit = scaleOut(animationSpec = tween(durationMillis = 100)) +
+                            fadeOut(animationSpec = tween(durationMillis = 100)),
+                    ) {
                         Icon(
                             painter = painterResource(Res.drawable.ic_check_small),
                             contentDescription = "선택됨",
@@ -354,9 +412,17 @@ private fun VerseBlockLightPreview() {
                     verseNumber = 2,
                     primaryText = "땅이 혼돈하고 공허하며 흑암이 깊음 위에 있고 하나님의 영은 수면 위에 운행하시니라",
                     secondaryText = "Газар нь хэлбэржээгүй, хоосон төдийгүй оёоргүй гүний гадаргууд харанхуй бүрхэж байлаа.",
-                    isHighlighted = true,
+                    highlightColorKey = VerseHighlightColor.YELLOW.key,
                     selectionMode = VerseSelectionMode.Selected,
                     memoCount = 1,
+                    memoGroupPosition = VerseGroupPosition.Start,
+                )
+                VerseBlock(
+                    verseNumber = 3,
+                    primaryText = "하나님이 이르시되 빛이 있으라 하시니 빛이 있었고",
+                    highlightColorKey = VerseHighlightColor.MINT.key,
+                    memoCount = 1,
+                    memoGroupPosition = VerseGroupPosition.End,
                 )
                 VerseBlock(
                     verseNumber = 10,

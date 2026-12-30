@@ -1,5 +1,7 @@
 package com.tsungmn.handadeulbible.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -15,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -52,16 +55,24 @@ fun ClipChip(
     val colorScheme = MaterialTheme.colorScheme
     val extendedColors = HandadeulTheme.colors
 
-    val containerColor = when {
-        !enabled -> extendedColors.disabledNeutralContainer
-        selected -> colorScheme.primary
-        else -> colorScheme.surface
-    }
-    val contentColor = when {
-        !enabled -> extendedColors.textInactive
-        selected -> colorScheme.onPrimary
-        else -> colorScheme.onSurface
-    }
+    val containerColor by animateColorAsState(
+        targetValue = when {
+            !enabled -> extendedColors.disabledNeutralContainer
+            selected -> colorScheme.primary
+            else -> colorScheme.surface
+        },
+        animationSpec = tween(durationMillis = 180),
+        label = "clipChipContainer",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = when {
+            !enabled -> extendedColors.textInactive
+            selected -> colorScheme.onPrimary
+            else -> colorScheme.onSurface
+        },
+        animationSpec = tween(durationMillis = 180),
+        label = "clipChipContent",
+    )
     val border = if (!selected && enabled) {
         BorderStroke(
             width = HandadeulBorders.defaultWidth,

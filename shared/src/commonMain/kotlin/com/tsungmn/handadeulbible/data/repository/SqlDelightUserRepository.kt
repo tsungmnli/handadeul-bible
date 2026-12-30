@@ -76,21 +76,20 @@ class SqlDelightUserRepository(
             .map { it.toInt() }
             .toSet()
 
-    override suspend fun getHighlightedVerses(bookId: Int, chapter: Int): Set<Int> =
+    override suspend fun getHighlightedVerses(bookId: Int, chapter: Int): Map<Int, String> =
         q.selectHighlightsForChapter(bookId.toLong(), chapter.toLong())
             .executeAsList()
-            .map { it.toInt() }
-            .toSet()
+            .associate { it.verse.toInt() to it.color_key }
 
-    override suspend fun toggleHighlight(
+    override suspend fun setHighlight(
         bookId: Int,
         chapter: Int,
         verse: Int,
-        enabled: Boolean,
+        colorKey: String?,
         timestampMs: Long,
     ) {
-        if (enabled) {
-            q.upsertHighlight(bookId.toLong(), chapter.toLong(), verse.toLong(), "default", timestampMs)
+        if (colorKey != null) {
+            q.upsertHighlight(bookId.toLong(), chapter.toLong(), verse.toLong(), colorKey, timestampMs)
         } else {
             q.deleteHighlight(bookId.toLong(), chapter.toLong(), verse.toLong())
         }

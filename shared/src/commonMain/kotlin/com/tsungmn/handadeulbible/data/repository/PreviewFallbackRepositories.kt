@@ -179,12 +179,12 @@ class PreviewUserRepository : UserRepository {
     ) = Unit
 
     override suspend fun getBookmarkedVerses(bookId: Int, chapter: Int): Set<Int> = emptySet()
-    override suspend fun getHighlightedVerses(bookId: Int, chapter: Int): Set<Int> = emptySet()
-    override suspend fun toggleHighlight(
+    override suspend fun getHighlightedVerses(bookId: Int, chapter: Int): Map<Int, String> = emptyMap()
+    override suspend fun setHighlight(
         bookId: Int,
         chapter: Int,
         verse: Int,
-        enabled: Boolean,
+        colorKey: String?,
         timestampMs: Long,
     ) = Unit
 

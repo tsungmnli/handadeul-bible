@@ -8,10 +8,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -43,7 +46,6 @@ import com.tsungmn.handadeulbible.ui.components.HandadeulErrorState
 import com.tsungmn.handadeulbible.ui.components.HandadeulSkeletonCard
 import com.tsungmn.handadeulbible.ui.components.HandadeulSkeletonLine
 import com.tsungmn.handadeulbible.ui.components.HandadeulTopBar
-import com.tsungmn.handadeulbible.ui.components.WorshipModeToggle
 import com.tsungmn.handadeulbible.ui.theme.HandadeulBorders
 import com.tsungmn.handadeulbible.ui.theme.HandadeulElevation
 import com.tsungmn.handadeulbible.ui.theme.HandadeulRadii
@@ -73,9 +75,7 @@ import kotlin.math.roundToInt
 @Composable
 fun HomeScreen(
     uiState: HomeUiState,
-    isWorshipMode: Boolean,
     scriptureScale: Float,
-    onToggleWorshipMode: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenDailyVerse: (DailyVerse) -> Unit,
     onOpenReadingPlan: () -> Unit,
@@ -88,6 +88,8 @@ fun HomeScreen(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -97,10 +99,6 @@ fun HomeScreen(
             title = "한다들",
             tintedBackground = true,
             actions = {
-                WorshipModeToggle(
-                    isWorshipMode = isWorshipMode,
-                    onToggle = onToggleWorshipMode,
-                )
                 IconButton(
                     onClick = onOpenSettings,
                     modifier = Modifier.size(HandadeulSizes.minTouchTarget),
@@ -119,7 +117,7 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(bottom = HandadeulSpacing.xl),
+                .padding(bottom = HandadeulSizes.bottomBarHeight + HandadeulSpacing.xl + navBarBottom),
         ) {
             when (uiState) {
                 is HomeUiState.Loading -> HomeLoadingContent()
@@ -702,9 +700,7 @@ private fun HomeScreenLightEmptyPreview() {
     HandadeulTheme(darkTheme = false) {
         HomeScreen(
             uiState = HomeUiState.Success(previewHomeData()),
-            isWorshipMode = false,
             scriptureScale = 1.0f,
-            onToggleWorshipMode = {},
             onOpenSettings = {},
             onOpenDailyVerse = {},
             onOpenReadingPlan = {},
@@ -725,9 +721,7 @@ private fun HomeScreenLightActivePreview() {
     HandadeulTheme(darkTheme = false) {
         HomeScreen(
             uiState = HomeUiState.Success(previewHomeData(withPlan = true, withSermon = true)),
-            isWorshipMode = false,
             scriptureScale = 1.0f,
-            onToggleWorshipMode = {},
             onOpenSettings = {},
             onOpenDailyVerse = {},
             onOpenReadingPlan = {},
@@ -748,9 +742,7 @@ private fun HomeScreenDarkWorshipMongolianPreview() {
     HandadeulTheme(darkTheme = true) {
         HomeScreen(
             uiState = HomeUiState.Success(previewHomeData(withPlan = true, withSermon = true, mongolian = true)),
-            isWorshipMode = true,
             scriptureScale = 1.15f,
-            onToggleWorshipMode = {},
             onOpenSettings = {},
             onOpenDailyVerse = {},
             onOpenReadingPlan = {},

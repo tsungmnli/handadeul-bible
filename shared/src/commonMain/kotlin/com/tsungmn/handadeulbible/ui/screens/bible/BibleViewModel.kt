@@ -31,6 +31,7 @@ class BibleViewModel(
     private var currentChapter: Int = initialChapter
     private var currentFontScale: Float = 1.0f
     private var logicalClock: Long = 1L
+    private var pendingUndoAction: (suspend () -> Unit)? = null
 
     init {
         openPassage(initialBookId, initialChapter)
@@ -86,8 +87,12 @@ class BibleViewModel(
                 val primaryScript = scriptTypeFor(primary.languageCode)
                 val secondaryScript = secondary?.let { scriptTypeFor(it.languageCode) }
                     ?: HandadeulScriptType.LATIN_CYRILLIC
+                val multiVerseGroups = memos
+                    .filter { it.verseStart < it.verseEnd }
+                    .map { it.verseStart..it.verseEnd }
 
                 val verses = parallelVerses.map { pv ->
+                    val groupPos = resolveGroupPosition(pv.verse, multiVerseGroups)
                     BibleVerseUiModel(
                         verseNumber = pv.verse,
                         primaryText = pv.primaryText,
@@ -95,8 +100,9 @@ class BibleViewModel(
                         primaryScriptType = primaryScript,
                         secondaryScriptType = secondaryScript,
                         isBookmarked = pv.verse in bookmarks,
-                        isHighlighted = pv.verse in highlights,
+                        highlightColorKey = highlights[pv.verse],
                         memoCount = memos.count { pv.verse in it.verseStart..it.verseEnd },
+                        memoGroupPosition = groupPos,
                         hasVisualMedia = mediaAttachments.any { pv.verse in it.verseStart..it.verseEnd },
                         relatedSermonCount = if (pv.verse == 1) relatedSermonCount else 0,
                     )
@@ -115,6 +121,8 @@ class BibleViewModel(
                     verses = verses,
                     memos = memos,
                     selectedVerses = emptySet(),
+                    selectionModeState = VerseSelectionModeState.Idle,
+                    lockedGroupRange = null,
                     userFontScale = currentFontScale,
                     relatedSermonCount = relatedSermonCount,
                     chapterMediaAttachments = mediaAttachments,
@@ -155,14 +163,35 @@ class BibleViewModel(
 
     fun toggleVerseSelection(verseNumber: Int) {
         updateContent { content ->
-            val updated = content.selectedVerses.toMutableSet()
-            if (!updated.add(verseNumber)) updated.remove(verseNumber)
-            content.copy(selectedVerses = updated)
+            val memoGroups = content.memos
+                .filter { it.verseStart < it.verseEnd }
+                .map { it.verseStart..it.verseEnd }
+            val next = VerseSelectionReducer.toggle(
+                current = VerseSelectionSnapshot(
+                    selectedVerses = content.selectedVerses,
+                    mode = content.selectionModeState,
+                    lockedGroupRange = content.lockedGroupRange,
+                ),
+                tappedVerse = verseNumber,
+                memoGroups = memoGroups,
+            )
+            content.copy(
+                selectedVerses = next.selectedVerses,
+                selectionModeState = next.mode,
+                lockedGroupRange = next.lockedGroupRange,
+            )
         }
     }
 
     fun clearSelection() {
-        updateContent { it.copy(selectedVerses = emptySet()) }
+        val reset = VerseSelectionReducer.reset()
+        updateContent {
+            it.copy(
+                selectedVerses = reset.selectedVerses,
+                selectionModeState = reset.mode,
+                lockedGroupRange = reset.lockedGroupRange,
+            )
+        }
     }
 
     fun increaseFontScale() {
@@ -235,16 +264,42 @@ class BibleViewModel(
         val shouldEnable = targets.any { v ->
             state.verses.firstOrNull { it.verseNumber == v }?.isBookmarked != true
         }
+        val previousStates = targets.associateWith { v ->
+            state.verses.firstOrNull { it.verseNumber == v }?.isBookmarked == true
+        }
+        val bookId = state.currentBook.bookId
+        val chapter = state.chapter
         viewModelScope.launch {
             val now = nextTimestamp()
             targets.forEach { v ->
                 userRepository.toggleBookmark(
-                    bookId = state.currentBook.bookId,
-                    chapter = state.chapter,
+                    bookId = bookId,
+                    chapter = chapter,
                     verse = v,
                     enabled = shouldEnable,
                     timestampMs = now,
                 )
+            }
+            pendingUndoAction = {
+                val undoNow = nextTimestamp()
+                previousStates.forEach { (v, wasBookmarked) ->
+                    userRepository.toggleBookmark(
+                        bookId = bookId,
+                        chapter = chapter,
+                        verse = v,
+                        enabled = wasBookmarked,
+                        timestampMs = undoNow,
+                    )
+                }
+                updateContent { content ->
+                    content.copy(
+                        verses = content.verses.map { vm ->
+                            previousStates[vm.verseNumber]?.let { vm.copy(isBookmarked = it) } ?: vm
+                        },
+                        snackbarMessage = "북마크 변경을 되돌렸어요.",
+                        snackbarActionLabel = null,
+                    )
+                }
             }
             updateContent { content ->
                 content.copy(
@@ -252,41 +307,85 @@ class BibleViewModel(
                         if (vm.verseNumber in targets) vm.copy(isBookmarked = shouldEnable) else vm
                     },
                     selectedVerses = emptySet(),
+                    selectionModeState = VerseSelectionModeState.Idle,
+                    lockedGroupRange = null,
                     snackbarMessage = if (shouldEnable) "북마크에 추가했어요." else "북마크를 해제했어요.",
+                    snackbarActionLabel = "실행 취소",
                 )
             }
         }
     }
 
-    fun toggleHighlightSelected() {
+    fun applyHighlightColor(colorKey: String?) {
         val state = (_uiState.value as? BibleUiState.Success)?.content ?: return
         val targets = state.selectedVerses
         if (targets.isEmpty()) return
 
-        val shouldEnable = targets.any { v ->
-            state.verses.firstOrNull { it.verseNumber == v }?.isHighlighted != true
+        val previousColors = targets.associateWith { v ->
+            state.verses.firstOrNull { it.verseNumber == v }?.highlightColorKey
         }
+        val bookId = state.currentBook.bookId
+        val chapter = state.chapter
         viewModelScope.launch {
             val now = nextTimestamp()
             targets.forEach { v ->
-                userRepository.toggleHighlight(
-                    bookId = state.currentBook.bookId,
-                    chapter = state.chapter,
+                userRepository.setHighlight(
+                    bookId = bookId,
+                    chapter = chapter,
                     verse = v,
-                    enabled = shouldEnable,
+                    colorKey = colorKey,
                     timestampMs = now,
                 )
+            }
+            pendingUndoAction = {
+                val undoNow = nextTimestamp()
+                previousColors.forEach { (v, prevKey) ->
+                    userRepository.setHighlight(
+                        bookId = bookId,
+                        chapter = chapter,
+                        verse = v,
+                        colorKey = prevKey,
+                        timestampMs = undoNow,
+                    )
+                }
+                updateContent { content ->
+                    content.copy(
+                        verses = content.verses.map { vm ->
+                            if (vm.verseNumber in previousColors) {
+                                vm.copy(highlightColorKey = previousColors[vm.verseNumber])
+                            } else vm
+                        },
+                        snackbarMessage = "하이라이트 변경을 되돌렸어요.",
+                        snackbarActionLabel = null,
+                    )
+                }
             }
             updateContent { content ->
                 content.copy(
                     verses = content.verses.map { vm ->
-                        if (vm.verseNumber in targets) vm.copy(isHighlighted = shouldEnable) else vm
+                        if (vm.verseNumber in targets) vm.copy(highlightColorKey = colorKey) else vm
                     },
                     selectedVerses = emptySet(),
-                    snackbarMessage = if (shouldEnable) "하이라이트를 표시했어요." else "하이라이트를 지웠어요.",
+                    selectionModeState = VerseSelectionModeState.Idle,
+                    lockedGroupRange = null,
+                    snackbarMessage = if (colorKey != null) "하이라이트 색상을 적용했어요." else "하이라이트를 지웠어요.",
+                    snackbarActionLabel = "실행 취소",
                 )
             }
         }
+    }
+
+    fun executeSnackbarUndo() {
+        val action = pendingUndoAction ?: return
+        pendingUndoAction = null
+        viewModelScope.launch {
+            action()
+        }
+    }
+
+    fun showInfoSnackbar(message: String) {
+        pendingUndoAction = null
+        updateContent { it.copy(snackbarMessage = message, snackbarActionLabel = null) }
     }
 
     fun saveMemoForSelected(memoText: String) {
@@ -324,7 +423,14 @@ class BibleViewModel(
         }
         val rangeText = if (selected.size == 1) "${selected.first()}" else "${selected.first()}~${selected.last()}"
         val header = "${state.currentBook.fullName} ${state.chapter}:$rangeText"
-        updateContent { it.copy(selectedVerses = emptySet(), snackbarMessage = "선택한 구절을 복사했어요.") }
+        updateContent {
+            it.copy(
+                selectedVerses = emptySet(),
+                selectionModeState = VerseSelectionModeState.Idle,
+                lockedGroupRange = null,
+                snackbarMessage = "선택한 구절을 복사했어요.",
+            )
+        }
         return "$header\n${lines.joinToString("\n")}"
     }
 
@@ -382,12 +488,22 @@ class BibleViewModel(
     }
 
     fun clearSnackbar() {
-        updateContent { it.copy(snackbarMessage = null) }
+        pendingUndoAction = null
+        updateContent { it.copy(snackbarMessage = null, snackbarActionLabel = null) }
     }
 
     private fun updateContent(transform: (BibleContentState) -> BibleContentState) {
         val current = _uiState.value as? BibleUiState.Success ?: return
         _uiState.value = BibleUiState.Success(transform(current.content))
+    }
+
+    private fun resolveGroupPosition(verse: Int, groups: List<IntRange>): VerseGroupPosition {
+        val group = groups.firstOrNull { verse in it } ?: return VerseGroupPosition.None
+        return when (verse) {
+            group.first -> VerseGroupPosition.Start
+            group.last -> VerseGroupPosition.End
+            else -> VerseGroupPosition.Middle
+        }
     }
 
     private fun nextTimestamp(): Long = ++logicalClock

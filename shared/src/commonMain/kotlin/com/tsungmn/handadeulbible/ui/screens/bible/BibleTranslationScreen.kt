@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import com.tsungmn.handadeulbible.core.platform.PlatformBackHandler
 import com.tsungmn.handadeulbible.domain.model.TranslationInfo
 import com.tsungmn.handadeulbible.ui.components.BibleTranslationOptionButton
 import com.tsungmn.handadeulbible.ui.components.BibleTranslationOrder
@@ -102,6 +103,10 @@ fun BibleTranslationScreen(
     var activeSlot by remember { mutableStateOf(TranslationSlot.Secondary) }
     var selectedLanguageFilter by remember { mutableStateOf<String?>(null) }
     var showHelp by remember { mutableStateOf(false) }
+
+    PlatformBackHandler(enabled = showHelp) {
+        showHelp = false
+    }
 
     val orderedLanguageCodes = remember(translations) {
         val present = translations.map { it.languageCode }.distinct()
