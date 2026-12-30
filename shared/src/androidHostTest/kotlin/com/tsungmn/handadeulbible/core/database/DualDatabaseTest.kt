@@ -315,6 +315,8 @@ class DualDatabaseTest {
             audioPath = "/local/sermon_p4.m4a",
             durationMs = 240_000L,
             recordedAt = 1000L,
+            transcriptText = "오늘 본문은 창세기 1장 1절에서 5절입니다.",
+            aiSummaryJson = """{"version":1,"sourceLanguageCode":"ko","oneLineSummary":"창조의 빛과 안식"}""",
             applicationNote = "하루의 첫 시간을 말씀으로 열기",
             prayerRequest = "선교지 교회를 위해",
             updatedAt = 1000L,

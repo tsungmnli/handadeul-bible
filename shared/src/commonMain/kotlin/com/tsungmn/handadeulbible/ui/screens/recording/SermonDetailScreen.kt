@@ -1,5 +1,13 @@
 package com.tsungmn.handadeulbible.ui.screens.recording
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -11,13 +19,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -35,12 +44,17 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -52,9 +66,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import com.tsungmn.handadeulbible.core.audio.LiveSpeechSnapshot
 import com.tsungmn.handadeulbible.core.audio.PlaybackSnapshot
 import com.tsungmn.handadeulbible.core.platform.PlatformBackHandler
 import com.tsungmn.handadeulbible.domain.model.ParallelVerse
@@ -64,6 +84,7 @@ import com.tsungmn.handadeulbible.domain.model.SermonRecordingItem
 import com.tsungmn.handadeulbible.domain.model.SermonTimestampItem
 import com.tsungmn.handadeulbible.domain.model.WorshipType
 import com.tsungmn.handadeulbible.domain.model.formatDurationMs
+import com.tsungmn.handadeulbible.domain.sermon.SuggestedSermonPassage
 import com.tsungmn.handadeulbible.ui.components.ClipChip
 import com.tsungmn.handadeulbible.ui.components.HandadeulBottomSheet
 import com.tsungmn.handadeulbible.ui.components.HandadeulButton
@@ -74,6 +95,7 @@ import com.tsungmn.handadeulbible.ui.components.HandadeulSkeletonCard
 import com.tsungmn.handadeulbible.ui.components.HandadeulTextField
 import com.tsungmn.handadeulbible.ui.components.HandadeulToastData
 import com.tsungmn.handadeulbible.ui.components.HandadeulToastHost
+import com.tsungmn.handadeulbible.ui.components.bottomSystemOrImePadding
 import com.tsungmn.handadeulbible.ui.components.horizontalSafeDrawingPadding
 import com.tsungmn.handadeulbible.ui.theme.HandadeulBorders
 import com.tsungmn.handadeulbible.ui.theme.HandadeulElevation
@@ -127,12 +149,19 @@ fun SermonDetailScreen(
     onRemoveCustomWorshipType: (WorshipType) -> Unit = {},
     onUpdateNotes: (applicationNote: String, prayerRequest: String) -> Unit,
     onDeleteSermon: () -> Unit,
+    speechSnapshot: LiveSpeechSnapshot = LiveSpeechSnapshot(),
+    onToggleDictation: (String) -> Unit = {},
+    onUpdateTranscript: (String) -> Unit = {},
+    onAcceptSuggestedPassage: (SuggestedSermonPassage) -> Unit = {},
+    onStopDetailDictationIfActive: () -> Unit = {},
+    onShowDetailSnackbar: (String) -> Unit = {},
     onClearSnackbar: () -> Unit = {},
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val extendedColors = HandadeulTheme.colors
+    val clipboardManager = LocalClipboardManager.current
 
     var showEditSheet by remember { mutableStateOf(false) }
     var showDeleteSheet by remember { mutableStateOf(false) }
@@ -145,6 +174,30 @@ fun SermonDetailScreen(
     var applicationDraft by remember(sermon?.id) { mutableStateOf(sermon?.applicationNote.orEmpty()) }
     var prayerDraft by remember(sermon?.id) { mutableStateOf(sermon?.prayerRequest.orEmpty()) }
     val detailSnackbarMessage = successState?.snackbarMessage
+    val scrollState = rememberScrollState()
+    var heroPlayerBottomPx by remember(sermon?.id) { mutableIntStateOf(0) }
+    val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val showCompactPlayer by remember(successState != null, isImeVisible) {
+        derivedStateOf {
+            successState != null &&
+                heroPlayerBottomPx > 0 &&
+                scrollState.value >= heroPlayerBottomPx &&
+                !isImeVisible
+        }
+    }
+
+    LaunchedEffect(sermon?.applicationNote) {
+        val remote = sermon?.applicationNote.orEmpty()
+        if (remote != applicationDraft) {
+            applicationDraft = remote
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            onStopDetailDictationIfActive()
+        }
+    }
 
     LaunchedEffect(detailSnackbarMessage) {
         if (detailSnackbarMessage != null) {
@@ -173,8 +226,7 @@ fun SermonDetailScreen(
         modifier = modifier
             .fillMaxSize()
             .background(colorScheme.background)
-            .navigationBarsPadding()
-            .imePadding(),
+            .bottomSystemOrImePadding(),
     ) {
     Column(modifier = Modifier.fillMaxSize()) {
         // 상단 헤더
@@ -351,7 +403,7 @@ fun SermonDetailScreen(
                         .weight(1f)
                         .fillMaxWidth()
                         .horizontalSafeDrawingPadding()
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(scrollState)
                         .padding(
                             horizontal = HandadeulSpacing.screenHorizontal,
                             vertical = HandadeulSpacing.md,
@@ -360,7 +412,11 @@ fun SermonDetailScreen(
                 ) {
                     // 1. 오디오 플레이어 히어로 카드
                     Surface(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onGloballyPositioned { coords ->
+                                heroPlayerBottomPx = coords.positionInParent().y.toInt() + coords.size.height
+                            },
                         shape = RoundedCornerShape(HandadeulRadii.lg),
                         color = colorScheme.surface,
                         border = BorderStroke(HandadeulBorders.defaultWidth, colorScheme.outlineVariant),
@@ -532,39 +588,45 @@ fun SermonDetailScreen(
                             title = "연결 본문 구절",
                             badge = if (detail.passages.isNotEmpty()) "${detail.passages.size}" else null,
                             trailingContent = {
-                                Surface(
-                                    onClick = { onOpenPassagePicker(detail.sermon.id) },
-                                    shape = HandadeulRadii.Chip,
-                                    color = extendedColors.surfaceSubtle,
-                                    border = BorderStroke(HandadeulBorders.defaultWidth, colorScheme.outline),
-                                    tonalElevation = HandadeulElevation.flat,
-                                    shadowElevation = HandadeulElevation.flat,
+                                CompositionLocalProvider(
+                                    LocalMinimumInteractiveComponentSize provides HandadeulSizes.noMinimumTouchSize,
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(
-                                            horizontal = HandadeulSpacing.sm,
-                                            vertical = HandadeulSpacing.xs,
-                                        ),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xxs),
+                                    Surface(
+                                        onClick = { onOpenPassagePicker(detail.sermon.id) },
+                                        shape = HandadeulRadii.Chip,
+                                        color = extendedColors.surfaceSubtle,
+                                        border = BorderStroke(HandadeulBorders.defaultWidth, colorScheme.outline),
+                                        tonalElevation = HandadeulElevation.flat,
+                                        shadowElevation = HandadeulElevation.flat,
                                     ) {
-                                        Icon(
-                                            painter = painterResource(Res.drawable.ic_add),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(HandadeulSizes.tabCloseIconSize),
-                                            tint = colorScheme.primary,
-                                        )
-                                        Text(
-                                            text = "본문 추가",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = colorScheme.primary,
-                                        )
+                                        Row(
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = HandadeulSizes.compactPillMinHeight)
+                                                .padding(
+                                                    horizontal = HandadeulSpacing.sm,
+                                                    vertical = HandadeulSpacing.xxs,
+                                                ),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xxs),
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(Res.drawable.ic_add),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(HandadeulSizes.tabCloseIconSize),
+                                                tint = colorScheme.primary,
+                                            )
+                                            Text(
+                                                text = "본문 추가",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = colorScheme.primary,
+                                            )
+                                        }
                                     }
                                 }
                             },
                         )
 
-                        if (detail.passages.isEmpty()) {
+                        if (detail.passages.isEmpty() && uiState.suggestedPassages.isEmpty()) {
                             Surface(
                                 onClick = { onOpenPassagePicker(detail.sermon.id) },
                                 modifier = Modifier.fillMaxWidth(),
@@ -588,10 +650,49 @@ fun SermonDetailScreen(
                                         tint = colorScheme.primary,
                                     )
                                     Text(
-                                        text = "예배 본문 구절을 연결해 보세요 (범위 선택 가능)",
+                                        text = "예배 본문 구절을 연결해 보세요",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = extendedColors.textMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
+                                }
+                            }
+                        } else if (detail.passages.isEmpty()) {
+                            // 연결된 본문이 없고 감지 제안만 있을 때는 단일 차분한 카드로 통합
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(HandadeulRadii.lg),
+                                color = colorScheme.surface,
+                                border = BorderStroke(HandadeulBorders.defaultWidth, colorScheme.outlineVariant),
+                                tonalElevation = HandadeulElevation.flat,
+                                shadowElevation = HandadeulElevation.flat,
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(HandadeulSpacing.md),
+                                    verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
+                                ) {
+                                    Text(
+                                        text = "전사에서 감지된 본문 · 탭하여 연결",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
+                                        color = extendedColors.textMuted,
+                                        maxLines = 1,
+                                    )
+                                    CompositionLocalProvider(
+                                        LocalMinimumInteractiveComponentSize provides HandadeulSizes.noMinimumTouchSize,
+                                    ) {
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+                                            verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+                                        ) {
+                                            uiState.suggestedPassages.forEach { suggestion ->
+                                                SuggestedPassageChip(
+                                                    label = suggestion.displayLabel,
+                                                    onClick = { onAcceptSuggestedPassage(suggestion) },
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         } else {
@@ -652,6 +753,35 @@ fun SermonDetailScreen(
                                                     contentDescription = "본문 연결 해제",
                                                     modifier = Modifier.size(HandadeulSizes.tabCloseIconSize),
                                                     tint = colorScheme.onPrimaryContainer,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            AnimatedVisibility(
+                                visible = uiState.suggestedPassages.isNotEmpty(),
+                                enter = expandVertically() + fadeIn(),
+                                exit = shrinkVertically() + fadeOut(),
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs)) {
+                                    Text(
+                                        text = "전사에서 감지된 본문 · 탭하여 연결",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
+                                        color = extendedColors.textMuted,
+                                        maxLines = 1,
+                                    )
+                                    CompositionLocalProvider(
+                                        LocalMinimumInteractiveComponentSize provides HandadeulSizes.noMinimumTouchSize,
+                                    ) {
+                                        LazyRow(
+                                            horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            items(uiState.suggestedPassages, key = { it.displayLabel }) { suggestion ->
+                                                SuggestedPassageChip(
+                                                    label = suggestion.displayLabel,
+                                                    onClick = { onAcceptSuggestedPassage(suggestion) },
                                                 )
                                             }
                                         }
@@ -815,20 +945,30 @@ fun SermonDetailScreen(
                         }
                     }
 
-                    // Phase 5 AI 요약 슬롯 안내
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(HandadeulRadii.md),
-                        color = extendedColors.surfaceSubtle,
-                        tonalElevation = HandadeulElevation.flat,
-                        shadowElevation = HandadeulElevation.flat,
-                    ) {
-                        Text(
-                            text = "AI 설교 STT · 핵심 요약 · 다국어 번역은 Phase 5에서 연결됩니다.",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
-                            color = extendedColors.textMuted,
-                            modifier = Modifier.padding(HandadeulSpacing.md),
-                        )
+                    // 5. Phase 5.3: 설교 전사 (실시간 받아쓰기 · 문단 타임스탬프 점프 · 전사 내 검색)
+                    SermonTranscriptSection(
+                        sermonId = detail.sermon.id,
+                        sourceLanguageCode = detail.sermon.sourceLang,
+                        transcriptText = detail.sermon.transcriptText.orEmpty(),
+                        speechSnapshot = speechSnapshot,
+                        offlineModelInfo = uiState.offlineModelInfo,
+                        onToggleDictation = onToggleDictation,
+                        onTranscriptChange = onUpdateTranscript,
+                        onSeekToTimestamp = onSeekTo,
+                        onCopyTranscript = { text ->
+                            clipboardManager.setText(AnnotatedString(text))
+                            onShowDetailSnackbar("전사 원문을 복사했어요.")
+                        },
+                        activePlaybackPositionMs = if (playbackSnapshot.audioPath == detail.sermon.audioPath) {
+                            currentPosMs
+                        } else {
+                            null
+                        },
+                        isAudioPlaying = isThisPlaying,
+                    )
+
+                    if (!isImeVisible) {
+                        Spacer(modifier = Modifier.height(HandadeulSizes.miniPlayerHeight))
                     }
                 }
 
@@ -988,12 +1128,233 @@ fun SermonDetailScreen(
         }
     }
 
-        HandadeulToastHost(
-            toast = detailSnackbarMessage?.let { HandadeulToastData(message = it) },
+        Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(HandadeulSpacing.md),
-        )
+                .fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            HandadeulToastHost(
+                toast = detailSnackbarMessage?.let { HandadeulToastData(message = it) },
+                modifier = Modifier.padding(HandadeulSpacing.md),
+            )
+            AnimatedVisibility(
+                visible = showCompactPlayer && successState != null,
+                enter = slideInVertically(tween(200)) { it } + fadeIn(tween(180)),
+                exit = slideOutVertically(tween(160)) { it } + fadeOut(tween(140)),
+            ) {
+                val activeDetail = successState?.detail
+                if (activeDetail != null) {
+                    val isPlayingCompact = playbackSnapshot.audioPath == activeDetail.sermon.audioPath &&
+                        playbackSnapshot.isPlaying
+                    val compactPosMs = if (playbackSnapshot.audioPath == activeDetail.sermon.audioPath) {
+                        playbackSnapshot.positionMs
+                    } else {
+                        0L
+                    }
+                    val compactDurMs = if (playbackSnapshot.audioPath == activeDetail.sermon.audioPath &&
+                        playbackSnapshot.durationMs > 0L
+                    ) {
+                        playbackSnapshot.durationMs
+                    } else {
+                        activeDetail.sermon.durationMs.coerceAtLeast(1L)
+                    }
+                    SermonCompactBottomPlayer(
+                        positionMs = compactPosMs,
+                        durationMs = compactDurMs,
+                        speed = playbackSnapshot.speed,
+                        isPlaying = isPlayingCompact,
+                        onCycleSpeed = onCycleSpeed,
+                        onSkipBack = { onSkipBy(-10_000L) },
+                        onTogglePlayPause = onTogglePlayPause,
+                        onSkipForward = { onSkipBy(10_000L) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SermonCompactBottomPlayer(
+    positionMs: Long,
+    durationMs: Long,
+    speed: Float,
+    isPlaying: Boolean,
+    onCycleSpeed: () -> Unit,
+    onSkipBack: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onSkipForward: () -> Unit,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val extendedColors = HandadeulTheme.colors
+    val progress = (positionMs.toFloat() / durationMs.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = colorScheme.surface,
+        tonalElevation = HandadeulElevation.flat,
+        shadowElevation = HandadeulElevation.flat,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            HorizontalDivider(
+                thickness = HandadeulBorders.defaultWidth,
+                color = extendedColors.divider,
+            )
+            // 상단 2dp 실시간 재생 진행 바
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(HandadeulSizes.indicatorHeight)
+                    .background(extendedColors.progressTrack),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraction = progress)
+                        .height(HandadeulSizes.indicatorHeight)
+                        .background(colorScheme.primary),
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalSafeDrawingPadding()
+                    .defaultMinSize(minHeight = HandadeulSizes.miniPlayerHeight)
+                    .padding(
+                        start = HandadeulSpacing.screenHorizontal,
+                        end = HandadeulSpacing.sm,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
+                ) {
+                    Text(
+                        text = "${formatDurationMs(positionMs)} / ${formatDurationMs(durationMs)}",
+                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                        color = colorScheme.onSurface,
+                        maxLines = 1,
+                    )
+                    CompositionLocalProvider(
+                        LocalMinimumInteractiveComponentSize provides HandadeulSizes.noMinimumTouchSize,
+                    ) {
+                        Surface(
+                            onClick = onCycleSpeed,
+                            shape = HandadeulRadii.Chip,
+                            color = extendedColors.surfaceSubtle,
+                            tonalElevation = HandadeulElevation.flat,
+                            shadowElevation = HandadeulElevation.flat,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = HandadeulSizes.compactPillMinHeight)
+                                    .padding(horizontal = HandadeulSpacing.sm),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "${speed}x",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFeatureSettings = "tnum",
+                                    ),
+                                    color = colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xxs),
+                ) {
+                    IconButton(
+                        onClick = onSkipBack,
+                        modifier = Modifier.size(HandadeulSizes.minTouchTarget),
+                    ) {
+                        Icon(
+                            painter = painterResource(Res.drawable.ic_replay_10),
+                            contentDescription = "10초 뒤로",
+                            modifier = Modifier.size(HandadeulSizes.iconDefault),
+                            tint = colorScheme.onSurface,
+                        )
+                    }
+                    Surface(
+                        onClick = onTogglePlayPause,
+                        shape = CircleShape,
+                        color = colorScheme.primary,
+                        contentColor = colorScheme.onPrimary,
+                        tonalElevation = HandadeulElevation.flat,
+                        shadowElevation = HandadeulElevation.flat,
+                        modifier = Modifier.size(HandadeulSizes.utilityBarPillHeight),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                painter = painterResource(
+                                    if (isPlaying) Res.drawable.ic_pause else Res.drawable.ic_play_arrow,
+                                ),
+                                contentDescription = if (isPlaying) "일시정지" else "재생",
+                                modifier = Modifier.size(HandadeulSizes.iconDefault),
+                                tint = colorScheme.onPrimary,
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = onSkipForward,
+                        modifier = Modifier.size(HandadeulSizes.minTouchTarget),
+                    ) {
+                        Icon(
+                            painter = painterResource(Res.drawable.ic_forward_10),
+                            contentDescription = "10초 앞으로",
+                            modifier = Modifier.size(HandadeulSizes.iconDefault),
+                            tint = colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SuggestedPassageChip(
+    label: String,
+    onClick: () -> Unit,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val extendedColors = HandadeulTheme.colors
+    Surface(
+        onClick = onClick,
+        shape = HandadeulRadii.Chip,
+        color = extendedColors.surfaceSubtle,
+        border = BorderStroke(HandadeulBorders.defaultWidth, colorScheme.outline),
+        tonalElevation = HandadeulElevation.flat,
+        shadowElevation = HandadeulElevation.flat,
+    ) {
+        Row(
+            modifier = Modifier
+                .defaultMinSize(minHeight = HandadeulSizes.compactPillMinHeight)
+                .padding(
+                    horizontal = HandadeulSpacing.sm,
+                    vertical = HandadeulSpacing.xxs,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xxs),
+        ) {
+            Icon(
+                painter = painterResource(Res.drawable.ic_add),
+                contentDescription = null,
+                modifier = Modifier.size(HandadeulSizes.tabCloseIconSize),
+                tint = colorScheme.primary,
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = colorScheme.onSurface,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -1041,6 +1402,7 @@ private fun SermonMultilineField(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val extendedColors = HandadeulTheme.colors
+    val clipboardManager = LocalClipboardManager.current
     Surface(
         modifier = Modifier
             .fillMaxWidth()

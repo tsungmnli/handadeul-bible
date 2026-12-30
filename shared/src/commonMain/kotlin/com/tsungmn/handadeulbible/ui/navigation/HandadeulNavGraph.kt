@@ -242,6 +242,7 @@ fun HandadeulAppShell(
     val readingPlanUiState by readingPlanViewModel.uiState.collectAsState()
     val recorderSnapshot by recordingViewModel.recorderState.collectAsState()
     val playbackSnapshot by recordingViewModel.playbackState.collectAsState()
+    val speechSnapshot by recordingViewModel.speechState.collectAsState()
     val recordingListState by recordingViewModel.listUiState.collectAsState()
     val activeDraft by recordingViewModel.activeDraft.collectAsState()
     val sermonDetailState by recordingViewModel.detailUiState.collectAsState()
@@ -252,7 +253,7 @@ fun HandadeulAppShell(
 
     val requestMicPermission = rememberMicrophonePermissionRequester { granted ->
         if (granted) {
-            recordingViewModel.startNewRecording()
+            recordingViewModel.startNewRecording(appState.uiLanguageCode)
         } else {
             recordingViewModel.onMicrophonePermissionDenied()
         }
@@ -261,7 +262,7 @@ fun HandadeulAppShell(
 
     fun startZeroFrictionRecording() {
         if (recordingViewModel.isRecordingInProgress() || recordingViewModel.hasMicrophonePermission()) {
-            recordingViewModel.startNewRecording()
+            recordingViewModel.startNewRecording(appState.uiLanguageCode)
             navController.navigate(HandadeulRoute.ActiveRecording)
         } else {
             requestMicPermission()
@@ -799,6 +800,10 @@ fun HandadeulAppShell(
                         availableWorshipTypes = worshipTypes,
                         onAddCustomWorshipType = recordingViewModel::addCustomWorshipType,
                         onRemoveCustomWorshipType = recordingViewModel::removeCustomWorshipType,
+                        speechSnapshot = speechSnapshot,
+                        onToggleLiveStt = {
+                            recordingViewModel.toggleLiveSttDuringRecording(appState.uiLanguageCode)
+                        },
                         onMinimize = { navController.popBackStack() },
                         onRequestPermissionAgain = requestMicPermission,
                         onTogglePauseResume = recordingViewModel::togglePauseResumeRecording,
@@ -860,6 +865,16 @@ fun HandadeulAppShell(
                                 navController.popBackStack()
                             }
                         },
+                        speechSnapshot = speechSnapshot,
+                        onToggleDictation = recordingViewModel::toggleDetailDictation,
+                        onUpdateTranscript = recordingViewModel::updateSermonTranscript,
+                        onAcceptSuggestedPassage = { suggestion ->
+                            recordingViewModel.acceptSuggestedPassage(suggestion) {
+                                bibleViewModel.retry()
+                            }
+                        },
+                        onStopDetailDictationIfActive = recordingViewModel::stopDetailDictationIfActive,
+                        onShowDetailSnackbar = recordingViewModel::showDetailSnackbar,
                         onClearSnackbar = recordingViewModel::clearDetailSnackbar,
                         onRetry = { recordingViewModel.openSermonDetail(route.sermonId) },
                     )

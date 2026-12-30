@@ -450,6 +450,7 @@ object HandadeulSizes {
     val compactSelectionActionWidth: Dp = 44.dp
     val landscapeDockDividerHeight: Dp = 24.dp
     val recordingWaveformHeight: Dp = 72.dp
+    val recordingCompactWaveformHeight: Dp = 32.dp
     val recordingWaveformBarWidth: Dp = 4.dp
     val audioScrubTrackHeight: Dp = 6.dp
     val audioScrubTouchHeight: Dp = 32.dp

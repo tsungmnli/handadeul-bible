@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -66,6 +64,7 @@ import com.tsungmn.handadeulbible.domain.model.DrawingToolType
 import com.tsungmn.handadeulbible.domain.model.VerseMemoItem
 import com.tsungmn.handadeulbible.ui.components.HandadeulBottomSheet
 import com.tsungmn.handadeulbible.ui.components.HandadeulSheetActionRow
+import com.tsungmn.handadeulbible.ui.components.bottomSystemOrImePadding
 import com.tsungmn.handadeulbible.ui.components.horizontalSafeDrawingPadding
 import com.tsungmn.handadeulbible.ui.theme.HandadeulBorders
 import com.tsungmn.handadeulbible.ui.theme.HandadeulElevation
@@ -198,8 +197,7 @@ fun BibleMemoEditorScreen(
         modifier = modifier
             .fillMaxSize()
             .background(colorScheme.background)
-            .navigationBarsPadding()
-            .imePadding(),
+            .bottomSystemOrImePadding(),
     ) {
         // 상단 헤더 (뒤로가기 자동 저장 + 구절 제목 + 삭제/완료)
         Row(

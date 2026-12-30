@@ -1,12 +1,15 @@
 package com.tsungmn.handadeulbible.ui.screens.recording
 
 import androidx.compose.runtime.Immutable
+import com.tsungmn.handadeulbible.core.audio.OfflineSttModelInfo
 import com.tsungmn.handadeulbible.domain.model.ParallelVerse
 import com.tsungmn.handadeulbible.domain.model.SermonDetailData
 import com.tsungmn.handadeulbible.domain.model.SermonPassageRef
 import com.tsungmn.handadeulbible.domain.model.SermonRecordingItem
 import com.tsungmn.handadeulbible.domain.model.SermonTimestampItem
 import com.tsungmn.handadeulbible.domain.model.WorshipType
+import com.tsungmn.handadeulbible.domain.sermon.LiveTranscriptParagraph
+import com.tsungmn.handadeulbible.domain.sermon.SuggestedSermonPassage
 
 @Immutable
 data class RecordingListContent(
@@ -33,6 +36,9 @@ data class ActiveRecordingDraft(
     val timestamps: List<SermonTimestampItem> = emptyList(),
     val quickNoteInput: String = "",
     val permissionDenied: Boolean = false,
+    val isLiveSttEnabled: Boolean = true,
+    val transcriptParagraphs: List<LiveTranscriptParagraph> = emptyList(),
+    val activePartialOffsetMs: Long? = null,
 )
 
 @Immutable
@@ -51,6 +57,8 @@ sealed interface SermonDetailUiState {
         val recentSpeakers: List<String> = emptyList(),
         val availableWorshipTypes: List<WorshipType> = WorshipType.DEFAULTS,
         val inlinePreview: InlineScripturePreview? = null,
+        val suggestedPassages: List<SuggestedSermonPassage> = emptyList(),
+        val offlineModelInfo: OfflineSttModelInfo? = null,
         val snackbarMessage: String? = null,
     ) : SermonDetailUiState
 }

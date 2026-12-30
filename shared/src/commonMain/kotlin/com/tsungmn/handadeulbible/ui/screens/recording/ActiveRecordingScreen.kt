@@ -1,5 +1,10 @@
 package com.tsungmn.handadeulbible.ui.screens.recording
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -7,33 +12,38 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,15 +51,22 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
+import com.tsungmn.handadeulbible.core.audio.LiveSpeechSnapshot
+import com.tsungmn.handadeulbible.core.audio.LiveSpeechStatus
 import com.tsungmn.handadeulbible.core.audio.RecorderState
 import com.tsungmn.handadeulbible.core.audio.RecordingSessionSnapshot
 import com.tsungmn.handadeulbible.core.platform.PlatformBackHandler
 import com.tsungmn.handadeulbible.domain.model.SermonTimestampItem
 import com.tsungmn.handadeulbible.domain.model.WorshipType
 import com.tsungmn.handadeulbible.domain.model.formatDurationMs
+import com.tsungmn.handadeulbible.domain.sermon.LiveTranscriptAggregator
+import com.tsungmn.handadeulbible.domain.sermon.LiveTranscriptParagraph
 import com.tsungmn.handadeulbible.ui.components.ClipChip
 import com.tsungmn.handadeulbible.ui.components.HandadeulBottomSheet
 import com.tsungmn.handadeulbible.ui.components.HandadeulErrorState
@@ -57,6 +74,7 @@ import com.tsungmn.handadeulbible.ui.components.HandadeulSheetActionRow
 import com.tsungmn.handadeulbible.ui.components.HandadeulTextField
 import com.tsungmn.handadeulbible.ui.components.RecordingStatus
 import com.tsungmn.handadeulbible.ui.components.SermonRecordingToolbar
+import com.tsungmn.handadeulbible.ui.components.bottomSystemOrImePadding
 import com.tsungmn.handadeulbible.ui.components.horizontalSafeDrawingPadding
 import com.tsungmn.handadeulbible.ui.theme.HandadeulBorders
 import com.tsungmn.handadeulbible.ui.theme.HandadeulElevation
@@ -65,18 +83,39 @@ import com.tsungmn.handadeulbible.ui.theme.HandadeulSizes
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSpacing
 import com.tsungmn.handadeulbible.ui.theme.HandadeulTheme
 import handadeul_bible.shared.generated.resources.Res
-import handadeul_bible.shared.generated.resources.ic_bookmark
 import handadeul_bible.shared.generated.resources.ic_close
 import handadeul_bible.shared.generated.resources.ic_delete_forever
+import handadeul_bible.shared.generated.resources.ic_graphic_eq
+import handadeul_bible.shared.generated.resources.ic_help
 import handadeul_bible.shared.generated.resources.ic_keyboard_arrow_down
-import handadeul_bible.shared.generated.resources.ic_save
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 
+private sealed interface RecordingTimelineEntry {
+    val sortOffsetMs: Long
+    val entryKey: String
+
+    data class TranscriptBlock(
+        val paragraph: LiveTranscriptParagraph,
+        val streamingPartial: String = "",
+    ) : RecordingTimelineEntry {
+        override val sortOffsetMs: Long get() = paragraph.offsetMs
+        override val entryKey: String get() = "tp_${paragraph.id}"
+    }
+
+    data class BookmarkRow(
+        val item: SermonTimestampItem,
+    ) : RecordingTimelineEntry {
+        override val sortOffsetMs: Long get() = item.offsetMs
+        override val entryKey: String get() = "bm_${item.id}"
+    }
+}
+
 /**
- * 실시간 설교 녹음 전체 페이지 (Phase 4.2)
- * - 백그라운드 최소화(`↓`) 시 녹음 유지하며 성경 탭 열람 가능
- * - 실시간 파형(Canvas) + 원탭 타임스탬프 북마크 + 한 줄 메모
- * - 취소 확인 시트 / 저장 폼 시트(설교자 최근 기록 자동완성 칩 + 예배 종류 선택)
+ * 실시간 설교 녹음 전체 페이지
+ * - 상단 컴팩트 텔레메트리(타이머 + 파형 + 받아쓰기 토글) + `?` 도움말 배너
+ * - 개방형 문서 스타일 실시간 받아쓰기 캔버스 (줄 수 제한 없음, 문단별 타임스탬프 자동 기록)
+ * - 인라인 타임스탬프 북마크 및 스마트 자동 스크롤("최신으로")
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -87,6 +126,8 @@ fun ActiveRecordingScreen(
     availableWorshipTypes: List<WorshipType> = WorshipType.DEFAULTS,
     onAddCustomWorshipType: (String) -> WorshipType? = { null },
     onRemoveCustomWorshipType: (WorshipType) -> Unit = {},
+    speechSnapshot: LiveSpeechSnapshot = LiveSpeechSnapshot(),
+    onToggleLiveStt: () -> Unit = {},
     onMinimize: () -> Unit,
     onRequestPermissionAgain: () -> Unit,
     onTogglePauseResume: () -> Unit,
@@ -99,7 +140,9 @@ fun ActiveRecordingScreen(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val extendedColors = HandadeulTheme.colors
+    val coroutineScope = rememberCoroutineScope()
 
+    var showHelp by remember { mutableStateOf(false) }
     var showCancelSheet by remember { mutableStateOf(false) }
     var showSaveSheet by remember { mutableStateOf(false) }
     var saveTitle by remember { mutableStateOf("") }
@@ -109,11 +152,71 @@ fun ActiveRecordingScreen(
     val isRecording = recorderSnapshot.state == RecorderState.RECORDING
     val isPaused = recorderSnapshot.state == RecorderState.PAUSED
     val isPermissionIssue = draft.permissionDenied || recorderSnapshot.state == RecorderState.ERROR
+    val isSttActive = speechSnapshot.status == LiveSpeechStatus.LISTENING ||
+        speechSnapshot.status == LiveSpeechStatus.PAUSED
+    val errorMsg = speechSnapshot.errorMessage?.takeIf { it.isNotBlank() }
+
+    val timelineEntries = remember(
+        draft.transcriptParagraphs,
+        draft.timestamps,
+        draft.activePartialOffsetMs,
+        speechSnapshot.partialText,
+        recorderSnapshot.elapsedMs,
+    ) {
+        val partial = speechSnapshot.partialText.trim()
+        val partialOffset = draft.activePartialOffsetMs ?: recorderSnapshot.elapsedMs
+        val blocks = if (partial.isEmpty()) {
+            draft.transcriptParagraphs.map { RecordingTimelineEntry.TranscriptBlock(it) }
+        } else if (LiveTranscriptAggregator.shouldStartNewParagraph(
+                paragraphs = draft.transcriptParagraphs,
+                offsetMs = partialOffset,
+                forceNewParagraph = false,
+                nextPhraseLength = partial.length,
+            )
+        ) {
+            draft.transcriptParagraphs.map { RecordingTimelineEntry.TranscriptBlock(it) } +
+                RecordingTimelineEntry.TranscriptBlock(
+                    paragraph = LiveTranscriptParagraph(
+                        id = "streaming_tail",
+                        offsetMs = partialOffset,
+                        text = "",
+                        lastUpdatedOffsetMs = partialOffset,
+                    ),
+                    streamingPartial = partial,
+                )
+        } else {
+            draft.transcriptParagraphs.mapIndexed { idx, p ->
+                if (idx == draft.transcriptParagraphs.lastIndex) {
+                    RecordingTimelineEntry.TranscriptBlock(p, streamingPartial = partial)
+                } else {
+                    RecordingTimelineEntry.TranscriptBlock(p)
+                }
+            }
+        }
+        val bookmarks = draft.timestamps.map { RecordingTimelineEntry.BookmarkRow(it) }
+        (blocks + bookmarks).sortedBy { it.sortOffsetMs }
+    }
+
+    val listState = rememberLazyListState()
+    val isNearBottom by remember {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+            info.totalItemsCount <= 1 || lastVisible >= info.totalItemsCount - 2
+        }
+    }
+
+    LaunchedEffect(timelineEntries.size, speechSnapshot.partialText) {
+        if (timelineEntries.isNotEmpty() && isNearBottom) {
+            listState.animateScrollToItem(timelineEntries.lastIndex)
+        }
+    }
 
     PlatformBackHandler(enabled = true) {
         when {
             showSaveSheet -> showSaveSheet = false
             showCancelSheet -> showCancelSheet = false
+            showHelp -> showHelp = false
             else -> onMinimize()
         }
     }
@@ -122,10 +225,9 @@ fun ActiveRecordingScreen(
         modifier = modifier
             .fillMaxSize()
             .background(colorScheme.background)
-            .navigationBarsPadding()
-            .imePadding(),
+            .bottomSystemOrImePadding(),
     ) {
-        // 상단 바: 최소화(백그라운드 녹음 유지) · 제목 · 취소
+        // 상단 바: 최소화 · 제목 · ? 도움말 · 취소
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -156,6 +258,17 @@ fun ActiveRecordingScreen(
                 color = colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
+            IconButton(
+                onClick = { showHelp = !showHelp },
+                modifier = Modifier.size(HandadeulSizes.minTouchTarget),
+            ) {
+                Icon(
+                    painter = painterResource(Res.drawable.ic_help),
+                    contentDescription = "녹음 화면 도움말",
+                    modifier = Modifier.size(HandadeulSizes.iconDefault),
+                    tint = if (showHelp) colorScheme.primary else colorScheme.onSurfaceVariant,
+                )
+            }
             TextButton(onClick = { showCancelSheet = true }) {
                 Text(
                     text = "취소",
@@ -195,74 +308,327 @@ fun ActiveRecordingScreen(
                     .fillMaxWidth()
                     .horizontalSafeDrawingPadding()
                     .padding(horizontal = HandadeulSpacing.screenHorizontal),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
             ) {
-                // 상태 배지 + 대형 타이머 (tnum)
-                Column(
+                // 인라인 `?` 도움말 배너
+                AnimatedVisibility(
+                    visible = showHelp,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut(),
+                ) {
+                    RecordingHelpBanner(
+                        onDismiss = { showHelp = false },
+                        modifier = Modifier.padding(top = HandadeulSpacing.sm),
+                    )
+                }
+
+                // 1행 컴팩트 텔레메트리 바: [상태 점 · 타이머 · 파형] | [받아쓰기 토글]
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = HandadeulSpacing.xl),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
+                        .padding(top = HandadeulSpacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(HandadeulSizes.recordingDotSize)
+                            .clip(CircleShape)
+                            .background(
+                                if (isRecording) extendedColors.recordingAccent else extendedColors.textMuted,
+                            ),
+                    )
+                    Text(
+                        text = formatDurationMs(recorderSnapshot.elapsedMs),
+                        style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
+                        color = colorScheme.onBackground,
+                        maxLines = 1,
+                    )
+                    LiveWaveformBars(
+                        bars = recorderSnapshot.waveformHistory,
+                        isActive = isRecording,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(HandadeulSizes.recordingCompactWaveformHeight),
+                    )
+                    CompositionLocalProvider(
+                        LocalMinimumInteractiveComponentSize provides HandadeulSizes.noMinimumTouchSize,
+                    ) {
+                        Surface(
+                            onClick = onToggleLiveStt,
+                            shape = HandadeulRadii.Chip,
+                            color = if (isSttActive) colorScheme.primaryContainer else extendedColors.surfaceSubtle,
+                            contentColor = if (isSttActive) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariant,
+                            tonalElevation = HandadeulElevation.flat,
+                            shadowElevation = HandadeulElevation.flat,
+                            modifier = Modifier.defaultMinSize(minHeight = HandadeulSizes.compactPillMinHeight),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(
+                                    horizontal = HandadeulSpacing.sm,
+                                    vertical = HandadeulSpacing.xxs,
+                                ),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xxs),
+                            ) {
+                                if (isSttActive) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(HandadeulSizes.speedStepDotSize)
+                                            .clip(CircleShape)
+                                            .background(
+                                                when {
+                                                    isPaused || speechSnapshot.status == LiveSpeechStatus.PAUSED ->
+                                                        extendedColors.textMuted
+                                                    speechSnapshot.isSpeechDetected ->
+                                                        extendedColors.recordingAccent
+                                                    else -> colorScheme.primary
+                                                },
+                                            ),
+                                    )
+                                } else {
+                                    Icon(
+                                        painter = painterResource(Res.drawable.ic_graphic_eq),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(HandadeulSizes.tabCloseIconSize),
+                                        tint = extendedColors.textMuted,
+                                    )
+                                }
+                                Text(
+                                    text = when {
+                                        isSttActive && (isPaused || speechSnapshot.status == LiveSpeechStatus.PAUSED) ->
+                                            "일시정지됨"
+                                        isSttActive -> "받아쓰기"
+                                        else -> "받아쓰기 꺼짐"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // STT 오류 배너 (인식된 문단은 절대 가리지 않음)
+                AnimatedVisibility(
+                    visible = errorMsg != null,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut(),
                 ) {
                     Surface(
-                        shape = HandadeulRadii.Pill,
-                        color = if (isRecording) colorScheme.primaryContainer else extendedColors.surfaceSubtle,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(HandadeulRadii.md),
+                        color = colorScheme.errorContainer,
                         tonalElevation = HandadeulElevation.flat,
                         shadowElevation = HandadeulElevation.flat,
                     ) {
-                        Row(
+                        Text(
+                            text = errorMsg.orEmpty(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colorScheme.onErrorContainer,
                             modifier = Modifier.padding(
                                 horizontal = HandadeulSpacing.md,
                                 vertical = HandadeulSpacing.xs,
                             ),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+                        )
+                    }
+                }
+
+                // 개방형 문서 스타일 실시간 받아쓰기 + 타임스탬프 북마크 캔버스
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                ) {
+                    if (timelineEntries.isEmpty()) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(HandadeulSizes.recordingDotSize)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (isRecording) extendedColors.recordingAccent else extendedColors.textMuted,
-                                    ),
-                            )
                             Text(
-                                text = when {
-                                    isRecording -> "녹음 중"
-                                    isPaused -> "일시정지됨"
-                                    else -> "대기 중"
+                                text = if (isSttActive) {
+                                    "말씀이 시작되면 문단별로 자동 기록돼요."
+                                } else {
+                                    "받아쓰기를 켜면 말씀이 문단별로 자동 기록돼요."
                                 },
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (isRecording) colorScheme.onPrimaryContainer else extendedColors.textMuted,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = extendedColors.textMuted,
                             )
+                        }
+                    } else {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(vertical = HandadeulSpacing.md),
+                            verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.lg),
+                        ) {
+                            items(timelineEntries, key = { it.entryKey }) { entry ->
+                                when (entry) {
+                                    is RecordingTimelineEntry.TranscriptBlock -> {
+                                        val committed = entry.paragraph.text
+                                        val streaming = entry.streamingPartial
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xxs),
+                                        ) {
+                                            Text(
+                                                text = formatDurationMs(entry.paragraph.offsetMs),
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = FontWeight.Normal,
+                                                    fontFeatureSettings = "tnum",
+                                                ),
+                                                color = extendedColors.textMuted,
+                                            )
+                                            val styled = buildAnnotatedString {
+                                                if (committed.isNotEmpty()) {
+                                                    withStyle(SpanStyle(color = colorScheme.onSurface)) {
+                                                        append(committed)
+                                                    }
+                                                }
+                                                if (streaming.isNotEmpty()) {
+                                                    if (committed.isNotEmpty()) append(" ")
+                                                    withStyle(
+                                                        SpanStyle(
+                                                            color = colorScheme.primary,
+                                                            fontWeight = FontWeight.Medium,
+                                                        ),
+                                                    ) {
+                                                        append(streaming)
+                                                    }
+                                                }
+                                            }
+                                            Text(
+                                                text = styled,
+                                                style = MaterialTheme.typography.bodyLarge,
+                                            )
+                                        }
+                                    }
+
+                                    is RecordingTimelineEntry.BookmarkRow -> {
+                                        val ts = entry.item
+                                        Surface(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(HandadeulRadii.md),
+                                            color = colorScheme.surface,
+                                            border = BorderStroke(
+                                                HandadeulBorders.defaultWidth,
+                                                colorScheme.outlineVariant,
+                                            ),
+                                            tonalElevation = HandadeulElevation.flat,
+                                            shadowElevation = HandadeulElevation.flat,
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .defaultMinSize(minHeight = HandadeulSizes.minTouchTarget)
+                                                    .padding(
+                                                        start = HandadeulSpacing.md,
+                                                        end = HandadeulSpacing.xs,
+                                                    ),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
+                                            ) {
+                                                Surface(
+                                                    shape = HandadeulRadii.Chip,
+                                                    color = colorScheme.primaryContainer,
+                                                    tonalElevation = HandadeulElevation.flat,
+                                                    shadowElevation = HandadeulElevation.flat,
+                                                ) {
+                                                    Text(
+                                                        text = formatDurationMs(ts.offsetMs),
+                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                            fontFeatureSettings = "tnum",
+                                                        ),
+                                                        color = colorScheme.onPrimaryContainer,
+                                                        modifier = Modifier.padding(
+                                                            horizontal = HandadeulSpacing.sm,
+                                                            vertical = HandadeulSpacing.xxs,
+                                                        ),
+                                                    )
+                                                }
+                                                Text(
+                                                    text = ts.note.orEmpty(),
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = colorScheme.onSurface,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(HandadeulSizes.minTouchTarget)
+                                                        .clip(CircleShape)
+                                                        .clickable { onRemoveTimestamp(ts.id) }
+                                                        .padding(end = HandadeulSpacing.sm),
+                                                    contentAlignment = Alignment.CenterEnd,
+                                                ) {
+                                                    Icon(
+                                                        painter = painterResource(Res.drawable.ic_close),
+                                                        contentDescription = "시점 메모 삭제",
+                                                        modifier = Modifier.size(HandadeulSizes.tabCloseIconSize),
+                                                        tint = extendedColors.textMuted,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
 
-                    Text(
-                        text = formatDurationMs(recorderSnapshot.elapsedMs),
-                        style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"),
-                        color = colorScheme.onBackground,
-                    )
-
-                    Text(
-                        text = "화면 상단 ↓ 버튼으로 성경을 보며 녹음을 이어갈 수 있어요.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = extendedColors.textMuted,
-                    )
+                    // 위로 스크롤했을 때만 표시되는 "최신으로" 점프 필
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = timelineEntries.isNotEmpty() && !isNearBottom,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(bottom = HandadeulSpacing.sm),
+                    ) {
+                        CompositionLocalProvider(
+                            LocalMinimumInteractiveComponentSize provides HandadeulSizes.noMinimumTouchSize,
+                        ) {
+                            Surface(
+                                onClick = {
+                                    coroutineScope.launch {
+                                        if (timelineEntries.isNotEmpty()) {
+                                            listState.animateScrollToItem(timelineEntries.lastIndex)
+                                        }
+                                    }
+                                },
+                                shape = HandadeulRadii.Pill,
+                                color = colorScheme.primaryContainer,
+                                contentColor = colorScheme.onPrimaryContainer,
+                                tonalElevation = HandadeulElevation.flat,
+                                shadowElevation = HandadeulElevation.flat,
+                                modifier = Modifier.defaultMinSize(minHeight = HandadeulSizes.compactPillMinHeight),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(
+                                        horizontal = HandadeulSpacing.sm,
+                                        vertical = HandadeulSpacing.xs,
+                                    ),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xxs),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(Res.drawable.ic_keyboard_arrow_down),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(HandadeulSizes.tabCloseIconSize),
+                                        tint = colorScheme.onPrimaryContainer,
+                                    )
+                                    Text(
+                                        text = "최신으로",
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
-                // 실시간 진폭 파형
-                LiveWaveformBars(
-                    bars = recorderSnapshot.waveformHistory,
-                    isActive = isRecording,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(HandadeulSizes.recordingWaveformHeight),
-                )
-
-                // 녹음 중 한 줄 시점 메모 입력 (설교 상세와 동일한 컴팩트 바 · 높이 고정)
+                // 하단 한 줄 시점 메모 입력 바
                 TimestampMemoComposer(
                     timestampText = formatDurationMs(recorderSnapshot.elapsedMs),
                     value = draft.quickNoteInput,
@@ -271,77 +637,6 @@ fun ActiveRecordingScreen(
                     actionLabel = "저장",
                     onSubmit = { onAddTimestamp(null) },
                 )
-
-                // 기록된 타임스탬프 목록
-                LazyColumn(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
-                ) {
-                    items(draft.timestamps.reversed(), key = { it.id }) { ts ->
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(HandadeulRadii.md),
-                            color = colorScheme.surface,
-                            border = BorderStroke(HandadeulBorders.defaultWidth, colorScheme.outlineVariant),
-                            tonalElevation = HandadeulElevation.flat,
-                            shadowElevation = HandadeulElevation.flat,
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = HandadeulSizes.minTouchTarget)
-                                    .padding(
-                                        start = HandadeulSpacing.md,
-                                        end = HandadeulSpacing.xs,
-                                    ),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
-                            ) {
-                                Surface(
-                                    shape = HandadeulRadii.Chip,
-                                    color = colorScheme.primaryContainer,
-                                    tonalElevation = HandadeulElevation.flat,
-                                    shadowElevation = HandadeulElevation.flat,
-                                ) {
-                                    Text(
-                                        text = formatDurationMs(ts.offsetMs),
-                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                        color = colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.padding(
-                                            horizontal = HandadeulSpacing.sm,
-                                            vertical = HandadeulSpacing.xxs,
-                                        ),
-                                    )
-                                }
-                                Text(
-                                    text = ts.note.orEmpty(),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = colorScheme.onSurface,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .size(HandadeulSizes.minTouchTarget)
-                                        .clip(CircleShape)
-                                        .clickable { onRemoveTimestamp(ts.id) }
-                                        .padding(end = HandadeulSpacing.sm),
-                                    contentAlignment = Alignment.CenterEnd,
-                                ) {
-                                    Icon(
-                                        painter = painterResource(Res.drawable.ic_close),
-                                        contentDescription = "시점 메모 삭제",
-                                        modifier = Modifier.size(HandadeulSizes.tabCloseIconSize),
-                                        tint = extendedColors.textMuted,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
 
                 // 하단 설교 녹음 툴바
                 SermonRecordingToolbar(
@@ -390,7 +685,6 @@ fun ActiveRecordingScreen(
             onDismissRequest = { showSaveSheet = false },
             isFormSheet = true,
         ) {
-            // 인라인 헤더: 제목 + 녹음 시간 배지
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -485,43 +779,103 @@ fun ActiveRecordingScreen(
 }
 
 @Composable
+private fun RecordingHelpBanner(
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(HandadeulRadii.md),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        tonalElevation = HandadeulElevation.flat,
+        shadowElevation = HandadeulElevation.flat,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = HandadeulSpacing.md,
+                    end = HandadeulSpacing.xs,
+                    top = HandadeulSpacing.sm,
+                    bottom = HandadeulSpacing.sm,
+                ),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(vertical = HandadeulSpacing.xs),
+                verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+            ) {
+                RecordingHelpBullet("상단 ↓ 버튼으로 성경을 보며 백그라운드 녹음을 이어갈 수 있어요.")
+                RecordingHelpBullet("무료 온디바이스로 실시간 받아쓰기가 진행되며 문단마다 시간이 자동 기록돼요.")
+                RecordingHelpBullet("중요한 시점은 하단 메모나 북마크로 남겨두면 나중에 바로 이동할 수 있어요.")
+            }
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.size(HandadeulSizes.minTouchTarget),
+            ) {
+                Icon(
+                    painter = painterResource(Res.drawable.ic_close),
+                    contentDescription = "도움말 닫기",
+                    modifier = Modifier.size(HandadeulSizes.iconInline),
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecordingHelpBullet(text: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Text(
+            text = "•",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
 private fun LiveWaveformBars(
     bars: List<Float>,
     isActive: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val activeColor = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-    val trackColor = HandadeulTheme.colors.surfaceSubtle
-    val displayed = if (bars.isEmpty()) List(28) { 0.12f } else bars
+    val displayed = if (bars.isEmpty()) List(18) { 0.14f } else bars.takeLast(20)
 
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(HandadeulRadii.lg),
-        color = trackColor,
-        tonalElevation = HandadeulElevation.flat,
-        shadowElevation = HandadeulElevation.flat,
+    Canvas(
+        modifier = modifier.padding(horizontal = HandadeulSpacing.xs),
     ) {
-        Canvas(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = HandadeulSpacing.md, vertical = HandadeulSpacing.sm),
-        ) {
-            val count = displayed.size.coerceAtLeast(1)
-            val barWidthPx = HandadeulSizes.recordingWaveformBarWidth.toPx()
-            val step = if (count > 1) (size.width - barWidthPx) / (count - 1) else 0f
-            val midY = size.height / 2f
-            val corner = CornerRadius(barWidthPx / 2f, barWidthPx / 2f)
+        val count = displayed.size.coerceAtLeast(1)
+        val barWidthPx = HandadeulSizes.recordingWaveformBarWidth.toPx()
+        val step = if (count > 1) (size.width - barWidthPx) / (count - 1) else 0f
+        val midY = size.height / 2f
+        val corner = CornerRadius(barWidthPx / 2f, barWidthPx / 2f)
 
-            displayed.forEachIndexed { idx, amp ->
-                val clamped = amp.coerceIn(0.08f, 1f)
-                val barHeight = (size.height * clamped).coerceAtLeast(barWidthPx)
-                drawRoundRect(
-                    color = activeColor,
-                    topLeft = Offset(x = idx * step, y = midY - barHeight / 2f),
-                    size = Size(width = barWidthPx, height = barHeight),
-                    cornerRadius = corner,
-                )
-            }
+        displayed.forEachIndexed { idx, amp ->
+            val clamped = amp.coerceIn(0.12f, 1f)
+            val barHeight = (size.height * clamped).coerceAtLeast(barWidthPx)
+            drawRoundRect(
+                color = activeColor,
+                topLeft = Offset(x = idx * step, y = midY - barHeight / 2f),
+                size = Size(width = barWidthPx, height = barHeight),
+                cornerRadius = corner,
+            )
         }
     }
 }
@@ -538,9 +892,26 @@ private fun ActiveRecordingLightPreview() {
             ),
             draft = ActiveRecordingDraft(
                 recordingId = "r1",
+                transcriptParagraphs = listOf(
+                    LiveTranscriptParagraph(
+                        id = "p1",
+                        offsetMs = 0L,
+                        text = "태초에 하나님이 천지를 창조하시니라 오늘 우리가 함께 나눌 말씀은 창세기 1장입니다.",
+                    ),
+                    LiveTranscriptParagraph(
+                        id = "p2",
+                        offsetMs = 34_000L,
+                        text = "어둠 가운데 빛을 비추시는 하나님의 은혜를 기억하며 한 주를 살아가기를 소망합니다.",
+                    ),
+                ),
                 timestamps = listOf(
                     SermonTimestampItem("t1", "r1", 42_000L, "00:42", "핵심 예화 시작"),
                 ),
+            ),
+            speechSnapshot = LiveSpeechSnapshot(
+                status = LiveSpeechStatus.LISTENING,
+                partialText = "함께 기도하겠습니다",
+                isSpeechDetected = true,
             ),
             recentSpeakers = listOf("김목사님", "이목사님"),
             onMinimize = {},

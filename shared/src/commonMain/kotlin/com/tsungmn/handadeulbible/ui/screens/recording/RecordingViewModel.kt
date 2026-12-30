@@ -2,13 +2,19 @@ package com.tsungmn.handadeulbible.ui.screens.recording
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tsungmn.handadeulbible.core.audio.LiveSpeechSnapshot
+import com.tsungmn.handadeulbible.core.audio.LiveSpeechStatus
 import com.tsungmn.handadeulbible.core.audio.PlaybackSnapshot
 import com.tsungmn.handadeulbible.core.audio.RecorderState
 import com.tsungmn.handadeulbible.core.audio.RecordingSessionSnapshot
 import com.tsungmn.handadeulbible.core.audio.SermonAudioPlayer
 import com.tsungmn.handadeulbible.core.audio.SermonAudioRecorder
+import com.tsungmn.handadeulbible.core.audio.SermonLiveSpeechEngine
+import com.tsungmn.handadeulbible.core.audio.SermonOfflineTranscriber
+import com.tsungmn.handadeulbible.core.audio.createPlatformOfflineTranscriber
 import com.tsungmn.handadeulbible.core.audio.createPlatformSermonAudioPlayer
 import com.tsungmn.handadeulbible.core.audio.createPlatformSermonAudioRecorder
+import com.tsungmn.handadeulbible.core.audio.createPlatformSermonSpeechEngine
 import com.tsungmn.handadeulbible.domain.loadCustomWorshipTypes
 import com.tsungmn.handadeulbible.domain.model.BibleBookInfo
 import com.tsungmn.handadeulbible.domain.model.SermonDetailData
@@ -20,6 +26,10 @@ import com.tsungmn.handadeulbible.domain.model.formatDurationMs
 import com.tsungmn.handadeulbible.domain.repository.ContentRepository
 import com.tsungmn.handadeulbible.domain.repository.UserRepository
 import com.tsungmn.handadeulbible.domain.saveCustomWorshipTypes
+import com.tsungmn.handadeulbible.domain.sermon.LiveTranscriptAggregator
+import com.tsungmn.handadeulbible.domain.sermon.SermonIntelligenceEngine
+import com.tsungmn.handadeulbible.domain.sermon.SuggestedSermonPassage
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,6 +41,8 @@ class RecordingViewModel(
     private val userRepository: UserRepository,
     private val recorder: SermonAudioRecorder = createPlatformSermonAudioRecorder(),
     private val player: SermonAudioPlayer = createPlatformSermonAudioPlayer(),
+    private val speechEngine: SermonLiveSpeechEngine = createPlatformSermonSpeechEngine(),
+    private val offlineTranscriber: SermonOfflineTranscriber = createPlatformOfflineTranscriber(),
 ) : ViewModel() {
 
     private val _listUiState = MutableStateFlow<RecordingListUiState>(RecordingListUiState.Loading)
@@ -44,10 +56,17 @@ class RecordingViewModel(
 
     val recorderState: StateFlow<RecordingSessionSnapshot> = recorder.state
     val playbackState: StateFlow<PlaybackSnapshot> = player.state
+    val speechState: StateFlow<LiveSpeechSnapshot> = speechEngine.state
 
     private var cachedBooks: List<BibleBookInfo> = emptyList()
+    private var cachedAllLanguageBooks: List<BibleBookInfo> = emptyList()
     private var openSermonId: String? = null
     private var idSeq: Long = 1L
+    private var detailDictationBaseTranscript: String? = null
+    private var detailDictationSyncJob: Job? = null
+    private var activeRecordingSttJob: Job? = null
+    private var forceNextParagraphBreak: Boolean = false
+    private var lastProcessedPhraseSeq: Long = 0L
 
     init {
         refresh()
@@ -188,12 +207,21 @@ class RecordingViewModel(
         return st == RecorderState.RECORDING || st == RecorderState.PAUSED
     }
 
-    fun startNewRecording(): Boolean {
+    fun startNewRecording(languageCode: String = "ko"): Boolean {
         if (isRecordingInProgress()) return true
+        stopDetailDictationIfActive()
         player.stop()
         val now = nowEpochMs()
         val recordingId = "sermon_${now}_${++idSeq}"
+        lastProcessedPhraseSeq = speechEngine.state.value.lastCommittedPhraseSeq
+        forceNextParagraphBreak = false
         val started = recorder.start(recordingId)
+        val sttStarted = if (started) {
+            // 단일 마이크 AudioRecord PCM 버스가 열린 뒤 파이프 STT를 짧게 지연 시작
+            speechEngine.start(languageCode = languageCode, startDelayMs = 150L)
+        } else {
+            false
+        }
         _activeDraft.value = if (started) {
             ActiveRecordingDraft(
                 recordingId = recordingId,
@@ -201,15 +229,84 @@ class RecordingViewModel(
                 timestamps = emptyList(),
                 quickNoteInput = "",
                 permissionDenied = false,
+                isLiveSttEnabled = sttStarted,
+                transcriptParagraphs = emptyList(),
+                activePartialOffsetMs = null,
             )
         } else {
             ActiveRecordingDraft(
                 recordingId = recordingId,
                 startedAtEpochMs = now,
                 permissionDenied = !recorder.hasMicrophonePermission(),
+                isLiveSttEnabled = false,
+                transcriptParagraphs = emptyList(),
+                activePartialOffsetMs = null,
             )
         }
+        if (started) {
+            startActiveRecordingSttCollector()
+        }
         return started
+    }
+
+    private fun startActiveRecordingSttCollector() {
+        activeRecordingSttJob?.cancel()
+        activeRecordingSttJob = viewModelScope.launch {
+            speechEngine.state.collect { snap ->
+                val draft = _activeDraft.value
+                if (draft.recordingId.isEmpty()) return@collect
+
+                if (snap.partialText.isNotBlank() && draft.activePartialOffsetMs == null) {
+                    _activeDraft.value = _activeDraft.value.copy(
+                        activePartialOffsetMs = recorder.state.value.elapsedMs,
+                    )
+                }
+
+                if (snap.lastCommittedPhraseSeq > lastProcessedPhraseSeq &&
+                    snap.lastCommittedPhrase.isNotBlank()
+                ) {
+                    lastProcessedPhraseSeq = snap.lastCommittedPhraseSeq
+                    val latestDraft = _activeDraft.value
+                    val offsetMs = latestDraft.activePartialOffsetMs ?: recorder.state.value.elapsedMs
+                    val updated = LiveTranscriptAggregator.appendPhrase(
+                        paragraphs = latestDraft.transcriptParagraphs,
+                        phrase = snap.lastCommittedPhrase,
+                        offsetMs = offsetMs,
+                        forceNewParagraph = forceNextParagraphBreak,
+                        nextId = { "p_${++idSeq}" },
+                    )
+                    forceNextParagraphBreak = false
+                    _activeDraft.value = latestDraft.copy(
+                        transcriptParagraphs = updated,
+                        activePartialOffsetMs = null,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun flushPendingPartialIntoDraft(forceBreakAfter: Boolean) {
+        val pending = speechEngine.state.value.partialText.trim()
+        val draft = _activeDraft.value
+        if (pending.isNotEmpty()) {
+            val offsetMs = draft.activePartialOffsetMs ?: recorder.state.value.elapsedMs
+            val updated = LiveTranscriptAggregator.appendPhrase(
+                paragraphs = draft.transcriptParagraphs,
+                phrase = pending,
+                offsetMs = offsetMs,
+                forceNewParagraph = forceNextParagraphBreak,
+                nextId = { "p_${++idSeq}" },
+            )
+            _activeDraft.value = draft.copy(
+                transcriptParagraphs = updated,
+                activePartialOffsetMs = null,
+            )
+        } else if (draft.activePartialOffsetMs != null) {
+            _activeDraft.value = draft.copy(activePartialOffsetMs = null)
+        }
+        if (forceBreakAfter) {
+            forceNextParagraphBreak = true
+        }
     }
 
     fun onMicrophonePermissionDenied() {
@@ -218,9 +315,62 @@ class RecordingViewModel(
 
     fun togglePauseResumeRecording() {
         when (recorder.state.value.state) {
-            RecorderState.RECORDING -> recorder.pause()
-            RecorderState.PAUSED -> recorder.resume()
+            RecorderState.RECORDING -> {
+                flushPendingPartialIntoDraft(forceBreakAfter = true)
+                recorder.pause()
+                if (speechEngine.state.value.status == LiveSpeechStatus.LISTENING) {
+                    speechEngine.pause()
+                }
+            }
+            RecorderState.PAUSED -> {
+                recorder.resume()
+                if (_activeDraft.value.isLiveSttEnabled) {
+                    when (speechEngine.state.value.status) {
+                        LiveSpeechStatus.PAUSED -> speechEngine.resume()
+                        LiveSpeechStatus.IDLE, LiveSpeechStatus.ERROR -> {
+                            speechEngine.start(
+                                languageCode = speechEngine.state.value.languageCode,
+                                startDelayMs = 150L,
+                            )
+                        }
+                        else -> Unit
+                    }
+                    if (activeRecordingSttJob?.isActive != true) {
+                        startActiveRecordingSttCollector()
+                    }
+                }
+            }
             else -> Unit
+        }
+    }
+
+    fun toggleLiveSttDuringRecording(languageCode: String = "ko") {
+        val draft = _activeDraft.value
+        val recorderStateValue = recorder.state.value.state
+        val sttStatus = speechEngine.state.value.status
+        val isSttOn = sttStatus == LiveSpeechStatus.LISTENING || sttStatus == LiveSpeechStatus.PAUSED
+
+        if (recorderStateValue == RecorderState.PAUSED) {
+            val nextEnabled = !draft.isLiveSttEnabled
+            if (!nextEnabled && isSttOn) {
+                flushPendingPartialIntoDraft(forceBreakAfter = true)
+                speechEngine.stop()
+            }
+            _activeDraft.value = _activeDraft.value.copy(isLiveSttEnabled = nextEnabled)
+            return
+        }
+
+        if (isSttOn) {
+            flushPendingPartialIntoDraft(forceBreakAfter = true)
+            speechEngine.stop()
+            _activeDraft.value = _activeDraft.value.copy(isLiveSttEnabled = false)
+        } else {
+            forceNextParagraphBreak = true
+            val started = speechEngine.start(languageCode = languageCode, startDelayMs = 150L)
+            _activeDraft.value = _activeDraft.value.copy(isLiveSttEnabled = started)
+            if (started) {
+                startActiveRecordingSttCollector()
+            }
         }
     }
 
@@ -256,6 +406,10 @@ class RecordingViewModel(
     }
 
     fun cancelRecording() {
+        activeRecordingSttJob?.cancel()
+        activeRecordingSttJob = null
+        forceNextParagraphBreak = false
+        speechEngine.cancel()
         recorder.cancel()
         _activeDraft.value = ActiveRecordingDraft()
     }
@@ -266,8 +420,21 @@ class RecordingViewModel(
         worshipType: WorshipType,
         onSaved: (String) -> Unit,
     ) {
+        activeRecordingSttJob?.cancel()
+        activeRecordingSttJob = null
         val draft = _activeDraft.value
+        val remainingPartial = speechEngine.state.value.partialText.trim()
+        val partialOffset = draft.activePartialOffsetMs
+        if (speechEngine.state.value.status != LiveSpeechStatus.IDLE) {
+            speechEngine.stop()
+        }
         val stopped = recorder.stop()
+        val capturedTranscript = LiveTranscriptAggregator.formatTimestampedTranscript(
+            paragraphs = draft.transcriptParagraphs,
+            trailingPartial = remainingPartial,
+            trailingOffsetMs = partialOffset ?: stopped.elapsedMs,
+        ).takeIf { it.isNotBlank() }
+        forceNextParagraphBreak = false
         val now = nowEpochMs()
         val finalTitle = title.trim().ifEmpty { "${worshipType.label} 말씀" }
         val sermonId = draft.recordingId.ifEmpty { "sermon_${now}_${++idSeq}" }
@@ -280,6 +447,7 @@ class RecordingViewModel(
             audioPath = stopped.outputPath.orEmpty(),
             durationMs = stopped.elapsedMs,
             recordedAt = if (draft.startedAtEpochMs > 0L) draft.startedAtEpochMs else now,
+            transcriptText = capturedTranscript,
             updatedAt = now,
         )
         val timestampsToSave = draft.timestamps.map { it.copy(sermonId = sermonId) }
@@ -305,6 +473,7 @@ class RecordingViewModel(
                 if (cachedBooks.isEmpty()) {
                     cachedBooks = contentRepository.getLocalizedBooks("ko")
                 }
+                ensureAllLanguageBooksLoaded()
                 val detail = userRepository.getSermonDetail(sermonId)
                     ?: error("설교 기록을 찾을 수 없습니다.")
                 val speakers = userRepository.getRecentSpeakers()
@@ -313,10 +482,16 @@ class RecordingViewModel(
                 val enriched = detail.copy(
                     passages = detail.passages.map { enrichPassageLabel(it) },
                 )
+                val suggestions = computeSuggestedPassages(
+                    transcript = enriched.sermon.transcriptText.orEmpty(),
+                    existingPassages = enriched.passages,
+                )
                 SermonDetailUiState.Success(
                     detail = enriched,
                     recentSpeakers = speakers,
                     availableWorshipTypes = mergedTypes,
+                    suggestedPassages = suggestions,
+                    offlineModelInfo = offlineTranscriber.inspectLocalModel(),
                 )
             }.onSuccess { success ->
                 _detailUiState.value = success
@@ -518,6 +693,10 @@ class RecordingViewModel(
     fun deleteOpenSermon(onDeleted: () -> Unit) {
         val current = _detailUiState.value as? SermonDetailUiState.Success ?: return
         val sermon = current.detail.sermon
+        detailDictationSyncJob?.cancel()
+        detailDictationSyncJob = null
+        detailDictationBaseTranscript = null
+        speechEngine.cancel()
         if (player.state.value.audioPath == sermon.audioPath) {
             player.stop()
         }
@@ -529,12 +708,115 @@ class RecordingViewModel(
         }
     }
 
+    // --- Phase 5.3: ₩0 On-Device STT · Summary · Passage Extraction · Translation ---
+
+    fun toggleDetailDictation(languageCode: String = "ko") {
+        val current = _detailUiState.value as? SermonDetailUiState.Success ?: return
+        val status = speechEngine.state.value.status
+        if (status == LiveSpeechStatus.LISTENING || status == LiveSpeechStatus.PAUSED) {
+            detailDictationSyncJob?.cancel()
+            detailDictationSyncJob = null
+            val base = detailDictationBaseTranscript
+                ?: current.detail.sermon.transcriptText.orEmpty().trim()
+            val captured = speechEngine.stop().trim()
+            detailDictationBaseTranscript = null
+            if (captured.isNotEmpty()) {
+                val combined = listOf(base, captured)
+                    .filter { it.isNotEmpty() }
+                    .joinToString("\n")
+                updateSermonTranscript(combined)
+                val after = _detailUiState.value as? SermonDetailUiState.Success ?: return
+                _detailUiState.value = after.copy(snackbarMessage = "받아쓴 내용을 전사 원문에 추가했어요.")
+            }
+        } else {
+            detailDictationSyncJob?.cancel()
+            val base = current.detail.sermon.transcriptText.orEmpty().trim()
+            detailDictationBaseTranscript = base
+            val started = speechEngine.start(languageCode)
+            if (!started) {
+                detailDictationBaseTranscript = null
+                return
+            }
+            var lastCommitted = ""
+            detailDictationSyncJob = viewModelScope.launch {
+                speechEngine.state.collect { snap ->
+                    val committed = snap.committedText.trim()
+                    if (committed.isNotEmpty() && committed != lastCommitted) {
+                        lastCommitted = committed
+                        val baseSnapshot = detailDictationBaseTranscript.orEmpty()
+                        val combined = listOf(baseSnapshot, committed)
+                            .filter { it.isNotEmpty() }
+                            .joinToString("\n")
+                        updateSermonTranscript(combined)
+                    }
+                }
+            }
+        }
+    }
+
+    fun updateSermonTranscript(transcript: String) {
+        val current = _detailUiState.value as? SermonDetailUiState.Success ?: return
+        val updated = current.detail.sermon.copy(
+            transcriptText = transcript,
+            updatedAt = nowEpochMs(),
+        )
+        val suggestions = computeSuggestedPassages(transcript, current.detail.passages)
+        _detailUiState.value = current.copy(
+            detail = current.detail.copy(sermon = updated),
+            suggestedPassages = suggestions,
+        )
+        viewModelScope.launch {
+            userRepository.saveSermon(updated)
+        }
+    }
+
+    fun acceptSuggestedPassage(suggestion: SuggestedSermonPassage, onDone: () -> Unit = {}) {
+        val current = _detailUiState.value as? SermonDetailUiState.Success ?: return
+        attachPassageToSermon(
+            sermonId = current.detail.sermon.id,
+            bookId = suggestion.bookId,
+            chapterStart = suggestion.chapterStart,
+            verseStart = suggestion.verseStart,
+            chapterEnd = suggestion.chapterEnd,
+            verseEnd = suggestion.verseEnd,
+            onDone = onDone,
+        )
+    }
+
+    fun showDetailSnackbar(message: String) {
+        val current = _detailUiState.value as? SermonDetailUiState.Success ?: return
+        _detailUiState.value = current.copy(snackbarMessage = message)
+    }
+
     fun clearDetailSnackbar() {
         val current = _detailUiState.value as? SermonDetailUiState.Success ?: return
         _detailUiState.value = current.copy(snackbarMessage = null)
     }
 
+    fun stopDetailDictationIfActive() {
+        if (detailDictationSyncJob == null) return
+        val current = _detailUiState.value as? SermonDetailUiState.Success
+        detailDictationSyncJob?.cancel()
+        detailDictationSyncJob = null
+        val base = detailDictationBaseTranscript
+            ?: current?.detail?.sermon?.transcriptText.orEmpty().trim()
+        val captured = speechEngine.stop().trim()
+        detailDictationBaseTranscript = null
+        if (current != null && captured.isNotEmpty()) {
+            val combined = listOf(base, captured)
+                .filter { it.isNotEmpty() }
+                .joinToString("\n")
+            updateSermonTranscript(combined)
+        }
+    }
+
     override fun onCleared() {
+        activeRecordingSttJob?.cancel()
+        activeRecordingSttJob = null
+        detailDictationSyncJob?.cancel()
+        detailDictationSyncJob = null
+        detailDictationBaseTranscript = null
+        speechEngine.cancel()
         player.stop()
         super.onCleared()
     }
@@ -543,18 +825,43 @@ class RecordingViewModel(
         val sermonId = openSermonId ?: return
         val prev = _detailUiState.value as? SermonDetailUiState.Success
         val detail = userRepository.getSermonDetail(sermonId) ?: return
+        ensureAllLanguageBooksLoaded()
         val enriched = detail.copy(
             passages = detail.passages.map { enrichPassageLabel(it) },
         )
         val customTypes = userRepository.loadCustomWorshipTypes()
         val mergedTypes = mergeWorshipTypes(customTypes)
+        val suggestions = computeSuggestedPassages(enriched.sermon.transcriptText.orEmpty(), enriched.passages)
         _detailUiState.value = SermonDetailUiState.Success(
             detail = enriched,
             recentSpeakers = userRepository.getRecentSpeakers(),
             availableWorshipTypes = mergedTypes,
             inlinePreview = prev?.inlinePreview,
+            suggestedPassages = suggestions,
+            offlineModelInfo = prev?.offlineModelInfo ?: offlineTranscriber.inspectLocalModel(),
             snackbarMessage = snackbar,
         )
+    }
+
+    private suspend fun ensureAllLanguageBooksLoaded() {
+        if (cachedAllLanguageBooks.isNotEmpty()) return
+        cachedAllLanguageBooks = contentRepository.getLanguages()
+            .flatMap { lang -> contentRepository.getLocalizedBooks(lang.code) }
+    }
+
+    private fun computeSuggestedPassages(
+        transcript: String,
+        existingPassages: List<SermonPassageRef>,
+    ): List<SuggestedSermonPassage> {
+        val bookPool = cachedAllLanguageBooks.ifEmpty { cachedBooks }
+        if (transcript.isBlank() || bookPool.isEmpty()) return emptyList()
+        val existingKeys = existingPassages.map { p ->
+            "${p.bookId}:${p.chapter}:${p.verseStart ?: 0}:${p.chapterEnd ?: p.chapter}:${p.verseEnd ?: 0}"
+        }.toSet()
+        return SermonIntelligenceEngine.extractSuggestedPassages(transcript, bookPool)
+            .filterNot { s ->
+                "${s.bookId}:${s.chapterStart}:${s.verseStart ?: 0}:${s.chapterEnd ?: s.chapterStart}:${s.verseEnd ?: 0}" in existingKeys
+            }
     }
 
     private fun mergeWorshipTypes(

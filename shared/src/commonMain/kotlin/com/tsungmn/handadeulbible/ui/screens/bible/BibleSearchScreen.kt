@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -58,6 +56,7 @@ import com.tsungmn.handadeulbible.ui.components.HandadeulTextField
 import com.tsungmn.handadeulbible.ui.components.HandadeulTopBar
 import com.tsungmn.handadeulbible.ui.components.HandadeulUnderlineTabRow
 import com.tsungmn.handadeulbible.ui.components.UnderlineTabButton
+import com.tsungmn.handadeulbible.ui.components.bottomSystemOrImePadding
 import com.tsungmn.handadeulbible.ui.components.horizontalSafeDrawingPadding
 import com.tsungmn.handadeulbible.ui.theme.HandadeulBorders
 import com.tsungmn.handadeulbible.ui.theme.HandadeulElevation
@@ -178,8 +177,7 @@ fun BibleSearchScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .horizontalSafeDrawingPadding()
-            .navigationBarsPadding()
-            .imePadding(),
+            .bottomSystemOrImePadding(),
     ) {
         val isWide = maxWidth >= HandadeulSizes.landscapeSearchBreakpoint
         val bookColumns = if (isWide) BOOK_GRID_COLUMNS_WIDE else BOOK_GRID_COLUMNS
