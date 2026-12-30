@@ -2,6 +2,11 @@ package com.tsungmn.handadeulbible.data.repository
 
 import com.tsungmn.handadeulbible.domain.model.BibleBookInfo
 import com.tsungmn.handadeulbible.domain.model.BibleWindowTab
+import com.tsungmn.handadeulbible.domain.model.ChapterSermonLink
+import com.tsungmn.handadeulbible.domain.model.SermonDetailData
+import com.tsungmn.handadeulbible.domain.model.SermonPassageRef
+import com.tsungmn.handadeulbible.domain.model.SermonRecordingItem
+import com.tsungmn.handadeulbible.domain.model.SermonTimestampItem
 import com.tsungmn.handadeulbible.domain.model.BookIntroSection
 import com.tsungmn.handadeulbible.domain.model.BookIntroduction
 import com.tsungmn.handadeulbible.domain.model.DailyVerse
@@ -214,4 +219,15 @@ class PreviewUserRepository : UserRepository {
     override suspend fun saveBibleWindow(window: BibleWindowTab) = Unit
     override suspend fun deleteBibleWindow(id: String) = Unit
     override suspend fun setActiveBibleWindow(id: String, updatedAt: Long) = Unit
+
+    override suspend fun getAllSermons(): List<SermonRecordingItem> = emptyList()
+    override suspend fun getSermonDetail(sermonId: String): SermonDetailData? = null
+    override suspend fun saveSermon(sermon: SermonRecordingItem) = Unit
+    override suspend fun deleteSermon(sermonId: String) = Unit
+    override suspend fun getRecentSpeakers(): List<String> = emptyList()
+    override suspend fun addSermonPassage(passage: SermonPassageRef) = Unit
+    override suspend fun deleteSermonPassage(passageId: String) = Unit
+    override suspend fun saveSermonTimestamp(timestamp: SermonTimestampItem) = Unit
+    override suspend fun deleteSermonTimestamp(timestampId: String) = Unit
+    override suspend fun getSermonsForChapter(bookId: Int, chapter: Int): List<ChapterSermonLink> = emptyList()
 }

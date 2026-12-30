@@ -99,6 +99,7 @@ CREATE TABLE sermon_passages (
     sermon_id TEXT NOT NULL REFERENCES sermon_recordings(id) ON DELETE CASCADE,
     book_id INTEGER NOT NULL,
     chapter INTEGER NOT NULL,
+    chapter_end INTEGER,
     verse_start INTEGER,
     verse_end INTEGER
 );
@@ -219,15 +220,67 @@ INSERT OR REPLACE INTO sermon_recordings(
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 upsertSermonPassage:
-INSERT OR REPLACE INTO sermon_passages(id, sermon_id, book_id, chapter, verse_start, verse_end)
-VALUES (?, ?, ?, ?, ?, ?);
+INSERT OR REPLACE INTO sermon_passages(id, sermon_id, book_id, chapter, chapter_end, verse_start, verse_end)
+VALUES (?, ?, ?, ?, ?, ?, ?);
 
 selectSermonsForChapter:
-SELECT DISTINCT s.id, s.title, s.speaker, s.worship_type, s.recorded_at
+SELECT DISTINCT s.id, s.title, s.speaker, s.worship_type, s.recorded_at, s.duration_ms
 FROM sermon_recordings s
 JOIN sermon_passages p ON p.sermon_id = s.id
-WHERE p.book_id = ? AND p.chapter = ?
+WHERE p.book_id = :bookId AND :chapter BETWEEN p.chapter AND COALESCE(p.chapter_end, p.chapter)
 ORDER BY s.recorded_at DESC;
+
+selectAllSermons:
+SELECT id, title, speaker, worship_type, source_lang, audio_path, duration_ms, recorded_at,
+       transcript_text, ai_summary_json, application_note, prayer_request, updated_at
+FROM sermon_recordings
+ORDER BY recorded_at DESC;
+
+selectSermonById:
+SELECT id, title, speaker, worship_type, source_lang, audio_path, duration_ms, recorded_at,
+       transcript_text, ai_summary_json, application_note, prayer_request, updated_at
+FROM sermon_recordings
+WHERE id = ?;
+
+deleteSermonById:
+DELETE FROM sermon_recordings
+WHERE id = ?;
+
+selectDistinctSpeakers:
+SELECT DISTINCT speaker
+FROM sermon_recordings
+WHERE speaker IS NOT NULL AND TRIM(speaker) != ''
+ORDER BY updated_at DESC
+LIMIT 12;
+
+selectPassagesForSermon:
+SELECT id, sermon_id, book_id, chapter, chapter_end, verse_start, verse_end
+FROM sermon_passages
+WHERE sermon_id = ?
+ORDER BY book_id ASC, chapter ASC, verse_start ASC;
+
+deleteSermonPassage:
+DELETE FROM sermon_passages
+WHERE id = ?;
+
+selectTimestampsForSermon:
+SELECT id, sermon_id, offset_ms, label, note, is_bookmarked, created_at
+FROM sermon_timestamps
+WHERE sermon_id = ?
+ORDER BY offset_ms ASC, created_at ASC;
+
+upsertSermonTimestamp:
+INSERT OR REPLACE INTO sermon_timestamps(id, sermon_id, offset_ms, label, note, is_bookmarked, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+deleteSermonTimestamp:
+DELETE FROM sermon_timestamps
+WHERE id = ?;
+
+countTimestampsForSermon:
+SELECT COUNT(*)
+FROM sermon_timestamps
+WHERE sermon_id = ?;
 
 selectBookmarksForChapter:
 SELECT verse
@@ -266,7 +319,7 @@ WHERE id = ?;
 countSermonsForChapter:
 SELECT COUNT(DISTINCT sermon_id)
 FROM sermon_passages
-WHERE book_id = ? AND chapter = ?;
+WHERE book_id = :bookId AND :chapter BETWEEN chapter AND COALESCE(chapter_end, chapter);
 
 -- Bible multi-tab windows
 selectAllBibleWindows:

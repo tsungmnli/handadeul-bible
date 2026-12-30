@@ -2,10 +2,16 @@ package com.tsungmn.handadeulbible.data.repository
 
 import com.tsungmn.handadeulbible.db.user.UserDatabase
 import com.tsungmn.handadeulbible.domain.model.BibleWindowTab
+import com.tsungmn.handadeulbible.domain.model.ChapterSermonLink
 import com.tsungmn.handadeulbible.domain.model.HomeShortcutCounts
 import com.tsungmn.handadeulbible.domain.model.ReadingPlanSummary
 import com.tsungmn.handadeulbible.domain.model.RecentSermonSummary
+import com.tsungmn.handadeulbible.domain.model.SermonDetailData
+import com.tsungmn.handadeulbible.domain.model.SermonPassageRef
+import com.tsungmn.handadeulbible.domain.model.SermonRecordingItem
+import com.tsungmn.handadeulbible.domain.model.SermonTimestampItem
 import com.tsungmn.handadeulbible.domain.model.VerseMemoItem
+import com.tsungmn.handadeulbible.domain.model.WorshipType
 import com.tsungmn.handadeulbible.domain.repository.UserRepository
 
 class SqlDelightUserRepository(
@@ -203,4 +209,153 @@ class SqlDelightUserRepository(
             q.setActiveBibleWindow(updated_at = updatedAt, id = id)
         }
     }
+
+    override suspend fun getAllSermons(): List<SermonRecordingItem> =
+        q.selectAllSermons().executeAsList().map { row ->
+            val passages = q.selectPassagesForSermon(row.id).executeAsList().map { p ->
+                SermonPassageRef(
+                    id = p.id,
+                    sermonId = p.sermon_id,
+                    bookId = p.book_id.toInt(),
+                    chapter = p.chapter.toInt(),
+                    verseStart = p.verse_start?.toInt(),
+                    verseEnd = p.verse_end?.toInt(),
+                    chapterEnd = p.chapter_end?.toInt(),
+                )
+            }
+            val tsCount = q.countTimestampsForSermon(row.id).executeAsOne().toInt()
+            SermonRecordingItem(
+                id = row.id,
+                title = row.title?.takeIf { it.isNotBlank() } ?: "제목 없는 설교",
+                speaker = row.speaker?.takeIf { it.isNotBlank() },
+                worshipType = WorshipType.fromCode(row.worship_type),
+                sourceLang = row.source_lang,
+                audioPath = row.audio_path,
+                durationMs = row.duration_ms,
+                recordedAt = row.recorded_at,
+                transcriptText = row.transcript_text,
+                aiSummaryJson = row.ai_summary_json,
+                applicationNote = row.application_note,
+                prayerRequest = row.prayer_request,
+                updatedAt = row.updated_at,
+                passages = passages,
+                timestampCount = tsCount,
+            )
+        }
+
+    override suspend fun getSermonDetail(sermonId: String): SermonDetailData? {
+        val row = q.selectSermonById(sermonId).executeAsOneOrNull() ?: return null
+        val passages = q.selectPassagesForSermon(sermonId).executeAsList().map { p ->
+            SermonPassageRef(
+                id = p.id,
+                sermonId = p.sermon_id,
+                bookId = p.book_id.toInt(),
+                chapter = p.chapter.toInt(),
+                verseStart = p.verse_start?.toInt(),
+                verseEnd = p.verse_end?.toInt(),
+                chapterEnd = p.chapter_end?.toInt(),
+            )
+        }
+        val timestamps = q.selectTimestampsForSermon(sermonId).executeAsList().map { ts ->
+            SermonTimestampItem(
+                id = ts.id,
+                sermonId = ts.sermon_id,
+                offsetMs = ts.offset_ms,
+                label = ts.label,
+                note = ts.note,
+                isBookmarked = ts.is_bookmarked != 0L,
+                createdAt = ts.created_at,
+            )
+        }
+        return SermonDetailData(
+            sermon = SermonRecordingItem(
+                id = row.id,
+                title = row.title?.takeIf { it.isNotBlank() } ?: "제목 없는 설교",
+                speaker = row.speaker?.takeIf { it.isNotBlank() },
+                worshipType = WorshipType.fromCode(row.worship_type),
+                sourceLang = row.source_lang,
+                audioPath = row.audio_path,
+                durationMs = row.duration_ms,
+                recordedAt = row.recorded_at,
+                transcriptText = row.transcript_text,
+                aiSummaryJson = row.ai_summary_json,
+                applicationNote = row.application_note,
+                prayerRequest = row.prayer_request,
+                updatedAt = row.updated_at,
+                passages = passages,
+                timestampCount = timestamps.size,
+            ),
+            passages = passages,
+            timestamps = timestamps,
+        )
+    }
+
+    override suspend fun saveSermon(sermon: SermonRecordingItem) {
+        q.upsertSermon(
+            id = sermon.id,
+            title = sermon.title.trim().takeIf { it.isNotEmpty() },
+            speaker = sermon.speaker?.trim()?.takeIf { it.isNotEmpty() },
+            worship_type = sermon.worshipType.code,
+            source_lang = sermon.sourceLang,
+            audio_path = sermon.audioPath,
+            duration_ms = sermon.durationMs,
+            recorded_at = sermon.recordedAt,
+            transcript_text = sermon.transcriptText,
+            ai_summary_json = sermon.aiSummaryJson,
+            application_note = sermon.applicationNote,
+            prayer_request = sermon.prayerRequest,
+            updated_at = sermon.updatedAt,
+        )
+    }
+
+    override suspend fun deleteSermon(sermonId: String) {
+        q.deleteSermonById(sermonId)
+    }
+
+    override suspend fun getRecentSpeakers(): List<String> =
+        q.selectDistinctSpeakers().executeAsList().filterNotNull()
+
+    override suspend fun addSermonPassage(passage: SermonPassageRef) {
+        q.upsertSermonPassage(
+            id = passage.id,
+            sermon_id = passage.sermonId,
+            book_id = passage.bookId.toLong(),
+            chapter = passage.chapter.toLong(),
+            chapter_end = passage.chapterEnd?.takeIf { it != passage.chapter }?.toLong(),
+            verse_start = passage.verseStart?.toLong(),
+            verse_end = passage.verseEnd?.toLong(),
+        )
+    }
+
+    override suspend fun deleteSermonPassage(passageId: String) {
+        q.deleteSermonPassage(passageId)
+    }
+
+    override suspend fun saveSermonTimestamp(timestamp: SermonTimestampItem) {
+        q.upsertSermonTimestamp(
+            id = timestamp.id,
+            sermon_id = timestamp.sermonId,
+            offset_ms = timestamp.offsetMs,
+            label = timestamp.label,
+            note = timestamp.note,
+            is_bookmarked = if (timestamp.isBookmarked) 1L else 0L,
+            created_at = timestamp.createdAt,
+        )
+    }
+
+    override suspend fun deleteSermonTimestamp(timestampId: String) {
+        q.deleteSermonTimestamp(timestampId)
+    }
+
+    override suspend fun getSermonsForChapter(bookId: Int, chapter: Int): List<ChapterSermonLink> =
+        q.selectSermonsForChapter(bookId.toLong(), chapter.toLong()).executeAsList().map { row ->
+            ChapterSermonLink(
+                id = row.id,
+                title = row.title?.takeIf { it.isNotBlank() } ?: "제목 없는 설교",
+                speaker = row.speaker?.takeIf { it.isNotBlank() },
+                worshipType = WorshipType.fromCode(row.worship_type),
+                recordedAt = row.recorded_at,
+                durationMs = row.duration_ms,
+            )
+        }
 }

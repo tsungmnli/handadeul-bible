@@ -5,7 +5,13 @@ import com.tsungmn.handadeulbible.data.repository.SqlDelightContentRepository
 import com.tsungmn.handadeulbible.data.repository.SqlDelightUserRepository
 import com.tsungmn.handadeulbible.db.content.ContentDatabase
 import com.tsungmn.handadeulbible.db.user.UserDatabase
+import com.tsungmn.handadeulbible.domain.loadCustomWorshipTypes
 import com.tsungmn.handadeulbible.domain.model.BibleWindowTab
+import com.tsungmn.handadeulbible.domain.model.SermonPassageRef
+import com.tsungmn.handadeulbible.domain.model.SermonRecordingItem
+import com.tsungmn.handadeulbible.domain.model.SermonTimestampItem
+import com.tsungmn.handadeulbible.domain.model.WorshipType
+import com.tsungmn.handadeulbible.domain.saveCustomWorshipTypes
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -172,7 +178,7 @@ class DualDatabaseTest {
 
     @Test
     fun schemaVersion2SupportsRichMemosOverlappingLookupAndWindows() = runBlocking {
-        assertEquals(2L, UserDatabase.Schema.version)
+        assertEquals(3L, UserDatabase.Schema.version)
         val db = createUserDb()
         val repo = SqlDelightUserRepository(db)
 
@@ -281,5 +287,135 @@ class DualDatabaseTest {
         val mnIntro = repo.getBookIntroduction(21, "mn")
         assertNotNull(mnIntro)
         assertEquals("Номлогчийн үгсийг ойлгох", mnIntro.title)
+    }
+
+    @Test
+    fun sermonCrudPassagesTimestampsAndChapterLinksWork() = runBlocking {
+        val db = createUserDb()
+        val repo = SqlDelightUserRepository(db)
+
+        val sermon = SermonRecordingItem(
+            id = "sermon_p4",
+            title = "창조와 안식",
+            speaker = "김목사님",
+            worshipType = WorshipType.SUNDAY,
+            sourceLang = "ko",
+            audioPath = "/local/sermon_p4.m4a",
+            durationMs = 240_000L,
+            recordedAt = 1000L,
+            applicationNote = "하루의 첫 시간을 말씀으로 열기",
+            prayerRequest = "선교지 교회를 위해",
+            updatedAt = 1000L,
+        )
+        repo.saveSermon(sermon)
+
+        val customTypes = listOf(WorshipType.custom("수요예배"), WorshipType.custom("청년예배"))
+        repo.saveCustomWorshipTypes(customTypes, updatedAtEpochMs = 1010L)
+        assertEquals(listOf("수요예배", "청년예배"), repo.loadCustomWorshipTypes().map { it.label })
+
+        val all = repo.getAllSermons()
+        assertEquals(1, all.size)
+        assertEquals("창조와 안식", all.first().title)
+        assertEquals(listOf("김목사님"), repo.getRecentSpeakers())
+
+        repo.addSermonPassage(
+            SermonPassageRef(
+                id = "sp_1",
+                sermonId = "sermon_p4",
+                bookId = 1,
+                chapter = 1,
+                verseStart = 29,
+                verseEnd = 1,
+                chapterEnd = 2,
+            ),
+        )
+        val ch1Links = repo.getSermonsForChapter(1, 1)
+        val ch2Links = repo.getSermonsForChapter(1, 2)
+        assertEquals(1, ch1Links.size)
+        assertEquals(1, ch2Links.size)
+        assertEquals("창조와 안식", ch1Links.first().title)
+        assertEquals(240_000L, ch1Links.first().durationMs)
+        assertEquals(1L, db.userSchemaQueries.countSermonsForChapter(bookId = 1L, chapter = 2L).executeAsOne())
+
+        repo.saveSermonTimestamp(
+            SermonTimestampItem(
+                id = "ts_1",
+                sermonId = "sermon_p4",
+                offsetMs = 65_000L,
+                label = "01:05",
+                note = "핵심 적용 포인트",
+                isBookmarked = true,
+                createdAt = 1050L,
+            ),
+        )
+        val detail = repo.getSermonDetail("sermon_p4")
+        assertNotNull(detail)
+        assertEquals(1, detail.passages.size)
+        assertEquals(1, detail.passages.first().chapter)
+        assertEquals(2, detail.passages.first().chapterEnd)
+        assertEquals(29, detail.passages.first().verseStart)
+        assertEquals(1, detail.passages.first().verseEnd)
+        assertEquals(1, detail.timestamps.size)
+        assertEquals("01:05", detail.timestamps.first().label)
+
+        repo.deleteSermon("sermon_p4")
+        assertTrue(repo.getAllSermons().isEmpty())
+        assertTrue(repo.getSermonsForChapter(1, 1).isEmpty())
+    }
+
+    @Test
+    fun userDatabaseMigratesFromV2ToV3AddingChapterEnd() = runBlocking {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        driver.execute(
+            identifier = null,
+            sql = """
+                CREATE TABLE sermon_recordings (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    title TEXT,
+                    speaker TEXT,
+                    worship_type TEXT NOT NULL DEFAULT 'SUNDAY',
+                    source_lang TEXT NOT NULL DEFAULT 'ko',
+                    audio_path TEXT NOT NULL,
+                    duration_ms INTEGER NOT NULL DEFAULT 0,
+                    recorded_at INTEGER NOT NULL,
+                    transcript_text TEXT,
+                    ai_summary_json TEXT,
+                    application_note TEXT,
+                    prayer_request TEXT,
+                    updated_at INTEGER NOT NULL
+                );
+            """.trimIndent(),
+            parameters = 0,
+        )
+        driver.execute(
+            identifier = null,
+            sql = """
+                CREATE TABLE sermon_passages (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    sermon_id TEXT NOT NULL REFERENCES sermon_recordings(id) ON DELETE CASCADE,
+                    book_id INTEGER NOT NULL,
+                    chapter INTEGER NOT NULL,
+                    verse_start INTEGER,
+                    verse_end INTEGER
+                );
+            """.trimIndent(),
+            parameters = 0,
+        )
+        driver.execute(
+            identifier = null,
+            sql = "INSERT INTO sermon_recordings(id, title, audio_path, recorded_at, updated_at) VALUES ('s_v2', '기존 설교', '/a.m4a', 100, 100);",
+            parameters = 0,
+        )
+        driver.execute(
+            identifier = null,
+            sql = "INSERT INTO sermon_passages(id, sermon_id, book_id, chapter, verse_start, verse_end) VALUES ('p_v2', 's_v2', 1, 1, 1, 5);",
+            parameters = 0,
+        )
+
+        UserDatabase.Schema.migrate(driver, oldVersion = 2L, newVersion = 3L)
+        val db = UserDatabase(driver)
+        val links = db.userSchemaQueries.selectSermonsForChapter(bookId = 1L, chapter = 1L).executeAsList()
+        assertEquals(1, links.size)
+        assertEquals("기존 설교", links.first().title)
     }
 }

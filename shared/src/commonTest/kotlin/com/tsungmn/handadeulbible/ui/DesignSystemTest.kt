@@ -141,5 +141,8 @@ class DesignSystemTest {
         assertNull(HandadeulRoute.BibleTranslations.toTabOrNull())
         assertNull(HandadeulRoute.BibleBookIntro.toTabOrNull())
         assertNull(HandadeulRoute.BibleMemoEditor.toTabOrNull())
+        assertNull(HandadeulRoute.ActiveRecording.toTabOrNull())
+        assertNull(HandadeulRoute.SermonDetail("s1").toTabOrNull())
+        assertNull(HandadeulRoute.BiblePassagePicker("s1").toTabOrNull())
     }
 }

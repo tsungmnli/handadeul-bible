@@ -156,7 +156,8 @@ class BibleViewModel(
                 val highlights = userRepository.getHighlightedVerses(currentBook.bookId, chapter)
                 val memos = userRepository.getChapterMemos(currentBook.bookId, chapter)
                 val mediaAttachments = contentRepository.getChapterMediaAttachments(currentBook.bookId, chapter)
-                val relatedSermonCount = userRepository.getRelatedSermonCount(currentBook.bookId, chapter)
+                val chapterSermons = userRepository.getSermonsForChapter(currentBook.bookId, chapter)
+                val relatedSermonCount = chapterSermons.size
                 val bookIntro = contentRepository.getBookIntroduction(currentBook.bookId, primary.languageCode)
                     ?: contentRepository.getBookIntroduction(currentBook.bookId, "ko")
 
@@ -197,6 +198,7 @@ class BibleViewModel(
                     lockedGroupRange = null,
                     userFontScale = currentFontScale,
                     relatedSermonCount = relatedSermonCount,
+                    chapterSermons = chapterSermons,
                     chapterMediaAttachments = mediaAttachments,
                     bookIntroduction = bookIntro,
                     introLanguageCode = bookIntro?.languageCode ?: primary.languageCode,

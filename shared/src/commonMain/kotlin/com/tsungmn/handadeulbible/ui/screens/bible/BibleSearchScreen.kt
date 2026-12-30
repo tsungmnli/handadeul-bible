@@ -21,11 +21,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -49,6 +51,8 @@ import com.tsungmn.handadeulbible.core.i18n.QuickJumpResult
 import com.tsungmn.handadeulbible.domain.model.BibleBookInfo
 import com.tsungmn.handadeulbible.domain.model.DailyVerse
 import com.tsungmn.handadeulbible.ui.components.ClipChip
+import com.tsungmn.handadeulbible.ui.components.HandadeulButton
+import com.tsungmn.handadeulbible.ui.components.HandadeulButtonVariant
 import com.tsungmn.handadeulbible.ui.components.HandadeulEmptyState
 import com.tsungmn.handadeulbible.ui.components.HandadeulTextField
 import com.tsungmn.handadeulbible.ui.components.HandadeulTopBar
@@ -64,6 +68,8 @@ import com.tsungmn.handadeulbible.ui.theme.HandadeulTheme
 import handadeul_bible.shared.generated.resources.Res
 import handadeul_bible.shared.generated.resources.ic_arrow_back
 import handadeul_bible.shared.generated.resources.ic_book_2
+import handadeul_bible.shared.generated.resources.ic_chevron_backward
+import handadeul_bible.shared.generated.resources.ic_chevron_forward
 import handadeul_bible.shared.generated.resources.ic_chevron_right
 import handadeul_bible.shared.generated.resources.ic_search
 import handadeul_bible.shared.generated.resources.ic_sort
@@ -81,6 +87,21 @@ private const val NUMBER_GRID_COLUMNS_WIDE = 8
 private enum class BibleBookBrowseMode {
     Canonical,
     AlphabeticalSearch,
+}
+
+enum class BibleSearchPurpose {
+    READ,
+    PICK_PASSAGE_RANGE,
+}
+
+private data class VersePoint(
+    val chapter: Int,
+    val verse: Int,
+) : Comparable<VersePoint> {
+    override fun compareTo(other: VersePoint): Int {
+        val chCmp = chapter.compareTo(other.chapter)
+        return if (chCmp != 0) chCmp else verse.compareTo(other.verse)
+    }
 }
 
 private enum class TestamentFilter(val code: String?, val label: String) {
@@ -110,8 +131,11 @@ fun BibleSearchScreen(
     onSelectPassage: (bookId: Int, chapter: Int, verse: Int?) -> Unit,
     onNavigateBack: () -> Unit,
     initialSearchMode: Boolean = false,
+    purpose: BibleSearchPurpose = BibleSearchPurpose.READ,
+    onSelectPassageRange: ((bookId: Int, chapterStart: Int, verseStart: Int?, chapterEnd: Int?, verseEnd: Int?) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val isPickerMode = purpose == BibleSearchPurpose.PICK_PASSAGE_RANGE
     var activeTab by remember { mutableIntStateOf(SEARCH_TAB_BOOK) }
     var browseMode by remember(initialSearchMode) {
         mutableStateOf(
@@ -124,10 +148,28 @@ fun BibleSearchScreen(
     var searchTestament by remember { mutableStateOf(TestamentFilter.ALL) }
     var draftBook by remember(currentBook) { mutableStateOf(currentBook) }
     var draftChapter by remember(currentChapter) { mutableIntStateOf(currentChapter) }
+    var rangeStart by remember(draftBook) { mutableStateOf<VersePoint?>(null) }
+    var rangeEnd by remember(draftBook) { mutableStateOf<VersePoint?>(null) }
 
-    val topBarTitle = when (activeTab) {
-        SEARCH_TAB_CHAPTER -> draftBook.fullName
-        SEARCH_TAB_VERSE -> "${draftBook.fullName} ${draftChapter}장"
+    fun emitPassage(
+        bookId: Int,
+        chapterStart: Int,
+        verseStart: Int?,
+        chapterEnd: Int? = chapterStart,
+        verseEnd: Int? = verseStart,
+    ) {
+        if (onSelectPassageRange != null) {
+            onSelectPassageRange(bookId, chapterStart, verseStart, chapterEnd, verseEnd)
+        } else {
+            onSelectPassage(bookId, chapterStart, verseStart)
+        }
+    }
+
+    val topBarTitle = when {
+        isPickerMode && activeTab == SEARCH_TAB_BOOK -> "본문 구절 연결"
+        isPickerMode && activeTab == SEARCH_TAB_CHAPTER -> "${draftBook.fullName} · 장 선택"
+        activeTab == SEARCH_TAB_CHAPTER -> draftBook.fullName
+        activeTab == SEARCH_TAB_VERSE -> "${draftBook.fullName} ${draftChapter}장"
         else -> null
     }
 
@@ -149,6 +191,7 @@ fun BibleSearchScreen(
                     title = topBarTitle,
                     activeTab = activeTab,
                     isSearchMode = browseMode == BibleBookBrowseMode.AlphabeticalSearch,
+                    showQuickAction = !isPickerMode || activeTab == SEARCH_TAB_BOOK,
                     quickActionLabel = when (activeTab) {
                         SEARCH_TAB_BOOK -> if (browseMode == BibleBookBrowseMode.Canonical) "검색" else "성경순"
                         SEARCH_TAB_CHAPTER -> "${draftBook.shortName} ${draftChapter}장 읽기"
@@ -178,6 +221,50 @@ fun BibleSearchScreen(
                 HandadeulTopBar(
                     title = topBarTitle,
                     onNavigateBack = onNavigateBack,
+                    actions = {
+                        if (isPickerMode && activeTab == SEARCH_TAB_VERSE) {
+                            IconButton(
+                                onClick = {
+                                    val prev = (draftChapter - 1).coerceAtLeast(1)
+                                    draftChapter = prev
+                                    onRequestVerseNumbers(draftBook, prev)
+                                },
+                                enabled = draftChapter > 1,
+                                modifier = Modifier.size(HandadeulSizes.minTouchTarget),
+                            ) {
+                                Icon(
+                                    painter = painterResource(Res.drawable.ic_chevron_backward),
+                                    contentDescription = "이전 장",
+                                    modifier = Modifier.size(HandadeulSizes.iconDefault),
+                                    tint = if (draftChapter > 1) {
+                                        MaterialTheme.colorScheme.onBackground
+                                    } else {
+                                        HandadeulTheme.colors.textInactive
+                                    },
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    val next = (draftChapter + 1).coerceAtMost(draftBook.chapterCount)
+                                    draftChapter = next
+                                    onRequestVerseNumbers(draftBook, next)
+                                },
+                                enabled = draftChapter < draftBook.chapterCount,
+                                modifier = Modifier.size(HandadeulSizes.minTouchTarget),
+                            ) {
+                                Icon(
+                                    painter = painterResource(Res.drawable.ic_chevron_forward),
+                                    contentDescription = "다음 장",
+                                    modifier = Modifier.size(HandadeulSizes.iconDefault),
+                                    tint = if (draftChapter < draftBook.chapterCount) {
+                                        MaterialTheme.colorScheme.onBackground
+                                    } else {
+                                        HandadeulTheme.colors.textInactive
+                                    },
+                                )
+                            }
+                        }
+                    },
                 )
 
                 HandadeulUnderlineTabRow(
@@ -207,90 +294,180 @@ fun BibleSearchScreen(
                 }
             }
 
-            when (activeTab) {
-                SEARCH_TAB_BOOK -> {
-                    if (browseMode == BibleBookBrowseMode.Canonical) {
-                        if (isWide) {
-                            LandscapeCanonicalBookContent(
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                when (activeTab) {
+                    SEARCH_TAB_BOOK -> {
+                        if (browseMode == BibleBookBrowseMode.Canonical) {
+                            if (isWide) {
+                                LandscapeCanonicalBookContent(
+                                    books = books,
+                                    selectedBookId = draftBook.bookId,
+                                    selectedTestament = canonicalTestament,
+                                    columns = bookColumns,
+                                    onSelectTestament = { canonicalTestament = it },
+                                    onBookClick = { book ->
+                                        draftBook = book
+                                        draftChapter = 1
+                                        rangeStart = null
+                                        rangeEnd = null
+                                        onRequestVerseNumbers(book, 1)
+                                        activeTab = SEARCH_TAB_CHAPTER
+                                    },
+                                )
+                            } else {
+                                CanonicalBookTabContent(
+                                    books = books,
+                                    selectedBookId = draftBook.bookId,
+                                    selectedTestament = canonicalTestament,
+                                    onSelectTestament = { canonicalTestament = it },
+                                    onSwitchToSearch = { browseMode = BibleBookBrowseMode.AlphabeticalSearch },
+                                    onBookClick = { book ->
+                                        draftBook = book
+                                        draftChapter = 1
+                                        rangeStart = null
+                                        rangeEnd = null
+                                        onRequestVerseNumbers(book, 1)
+                                        activeTab = SEARCH_TAB_CHAPTER
+                                    },
+                                )
+                            }
+                        } else {
+                            AlphabeticalSearchTabContent(
                                 books = books,
                                 selectedBookId = draftBook.bookId,
-                                selectedTestament = canonicalTestament,
-                                columns = bookColumns,
-                                onSelectTestament = { canonicalTestament = it },
+                                testamentFilter = searchTestament,
+                                query = query,
+                                quickJumpMatch = quickJumpMatch,
+                                searchResults = searchResults,
+                                isWide = isWide,
+                                purpose = purpose,
+                                onSelectTestament = { searchTestament = it },
+                                onQueryChange = onQueryChange,
+                                onSwitchToCanonical = {
+                                    onQueryChange("")
+                                    browseMode = BibleBookBrowseMode.Canonical
+                                },
                                 onBookClick = { book ->
                                     draftBook = book
                                     draftChapter = 1
+                                    rangeStart = null
+                                    rangeEnd = null
                                     onRequestVerseNumbers(book, 1)
                                     activeTab = SEARCH_TAB_CHAPTER
                                 },
-                            )
-                        } else {
-                            CanonicalBookTabContent(
-                                books = books,
-                                selectedBookId = draftBook.bookId,
-                                selectedTestament = canonicalTestament,
-                                onSelectTestament = { canonicalTestament = it },
-                                onSwitchToSearch = { browseMode = BibleBookBrowseMode.AlphabeticalSearch },
-                                onBookClick = { book ->
-                                    draftBook = book
-                                    draftChapter = 1
-                                    onRequestVerseNumbers(book, 1)
-                                    activeTab = SEARCH_TAB_CHAPTER
+                                onSelectPassageRange = { b, cs, vs, ce, ve ->
+                                    emitPassage(b, cs, vs, ce, ve)
                                 },
                             )
                         }
-                    } else {
-                        AlphabeticalSearchTabContent(
-                            books = books,
-                            selectedBookId = draftBook.bookId,
-                            testamentFilter = searchTestament,
-                            query = query,
-                            quickJumpMatch = quickJumpMatch,
-                            searchResults = searchResults,
-                            isWide = isWide,
-                            onSelectTestament = { searchTestament = it },
-                            onQueryChange = onQueryChange,
-                            onSwitchToCanonical = {
-                                onQueryChange("")
-                                browseMode = BibleBookBrowseMode.Canonical
+                    }
+
+                    SEARCH_TAB_CHAPTER -> {
+                        ChapterGridTabContent(
+                            book = draftBook,
+                            selectedChapter = draftChapter,
+                            columns = numberColumns,
+                            showBanner = !isWide && !isPickerMode,
+                            rangeStartChapter = if (isPickerMode) rangeStart?.chapter else null,
+                            rangeEndChapter = if (isPickerMode) rangeEnd?.chapter else null,
+                            onOpenChapterDirectly = { emitPassage(draftBook.bookId, draftChapter, null, draftChapter, null) },
+                            onChapterClick = { ch ->
+                                draftChapter = ch
+                                onRequestVerseNumbers(draftBook, ch)
+                                activeTab = SEARCH_TAB_VERSE
                             },
-                            onBookClick = { book ->
-                                draftBook = book
-                                draftChapter = 1
-                                onRequestVerseNumbers(book, 1)
-                                activeTab = SEARCH_TAB_CHAPTER
+                        )
+                    }
+
+                    SEARCH_TAB_VERSE -> {
+                        VerseGridTabContent(
+                            book = draftBook,
+                            chapter = draftChapter,
+                            verseNumbers = verseNumbersPreview,
+                            columns = numberColumns,
+                            showBanner = !isWide && !isPickerMode,
+                            purpose = purpose,
+                            rangeStart = rangeStart,
+                            rangeEnd = rangeEnd,
+                            onOpenChapterFromStart = { emitPassage(draftBook.bookId, draftChapter, null, draftChapter, null) },
+                            onVerseClick = { verse ->
+                                if (!isPickerMode) {
+                                    emitPassage(draftBook.bookId, draftChapter, verse, draftChapter, verse)
+                                } else {
+                                    val tapped = VersePoint(draftChapter, verse)
+                                    val curStart = rangeStart
+                                    val curEnd = rangeEnd
+                                    when {
+                                        curStart == null -> {
+                                            rangeStart = tapped
+                                            rangeEnd = null
+                                        }
+                                        curEnd == null -> {
+                                            if (tapped == curStart) {
+                                                rangeStart = null
+                                            } else if (tapped < curStart) {
+                                                rangeEnd = curStart
+                                                rangeStart = tapped
+                                            } else {
+                                                rangeEnd = tapped
+                                            }
+                                        }
+                                        else -> {
+                                            rangeStart = tapped
+                                            rangeEnd = null
+                                        }
+                                    }
+                                }
                             },
-                            onSelectPassage = onSelectPassage,
                         )
                     }
                 }
+            }
 
-                SEARCH_TAB_CHAPTER -> {
-                    ChapterGridTabContent(
-                        book = draftBook,
-                        selectedChapter = draftChapter,
-                        columns = numberColumns,
-                        showBanner = !isWide,
-                        onOpenChapterDirectly = { onSelectPassage(draftBook.bookId, draftChapter, null) },
-                        onChapterClick = { ch ->
-                            draftChapter = ch
-                            onRequestVerseNumbers(draftBook, ch)
-                            activeTab = SEARCH_TAB_VERSE
-                        },
-                    )
+            if (isPickerMode && (activeTab == SEARCH_TAB_VERSE || (activeTab == SEARCH_TAB_CHAPTER && rangeStart != null))) {
+                val curStart = rangeStart
+                val curEnd = rangeEnd
+                val selectedLabel = when {
+                    curStart == null -> "${draftBook.fullName} ${draftChapter}장 전체"
+                    curEnd == null -> "${draftBook.fullName} ${curStart.chapter}:${curStart.verse}"
+                    curStart.chapter == curEnd.chapter ->
+                        "${draftBook.fullName} ${curStart.chapter}:${curStart.verse}~${curEnd.verse}"
+                    else ->
+                        "${draftBook.fullName} ${curStart.chapter}:${curStart.verse}~${curEnd.chapter}:${curEnd.verse}"
                 }
-
-                SEARCH_TAB_VERSE -> {
-                    VerseGridTabContent(
-                        book = draftBook,
-                        chapter = draftChapter,
-                        verseNumbers = verseNumbersPreview,
-                        columns = numberColumns,
-                        showBanner = !isWide,
-                        onOpenChapterFromStart = { onSelectPassage(draftBook.bookId, draftChapter, null) },
-                        onVerseClick = { verse -> onSelectPassage(draftBook.bookId, draftChapter, verse) },
-                    )
+                val confirmText = if (curStart == null) {
+                    "${draftBook.shortName} ${draftChapter}장 전체 연결"
+                } else {
+                    "$selectedLabel 연결하기"
                 }
+                PassageRangeConfirmBar(
+                    selectedLabel = selectedLabel,
+                    confirmText = confirmText,
+                    canReset = curStart != null,
+                    onReset = {
+                        rangeStart = null
+                        rangeEnd = null
+                    },
+                    onConfirm = {
+                        val s = rangeStart
+                        val e = rangeEnd
+                        if (s == null) {
+                            emitPassage(draftBook.bookId, draftChapter, null, draftChapter, null)
+                        } else {
+                            emitPassage(
+                                draftBook.bookId,
+                                s.chapter,
+                                s.verse,
+                                (e ?: s).chapter,
+                                (e ?: s).verse,
+                            )
+                        }
+                    },
+                )
             }
         }
     }
@@ -301,6 +478,7 @@ private fun LandscapeSearchTopBar(
     title: String?,
     activeTab: Int,
     isSearchMode: Boolean,
+    showQuickAction: Boolean = true,
     quickActionLabel: String,
     onNavigateBack: () -> Unit,
     onSelectTab: (Int) -> Unit,
@@ -357,41 +535,43 @@ private fun LandscapeSearchTopBar(
                 modifier = Modifier.weight(1f),
             )
         }
-        Surface(
-            onClick = onQuickAction,
-            shape = HandadeulRadii.Pill,
-            color = colorScheme.primaryContainer,
-            contentColor = colorScheme.onPrimaryContainer,
-            tonalElevation = HandadeulElevation.flat,
-            shadowElevation = HandadeulElevation.flat,
-            modifier = Modifier.defaultMinSize(minHeight = HandadeulSizes.homeCompactPillHeight),
-        ) {
-            Row(
-                modifier = Modifier.padding(
-                    horizontal = HandadeulSpacing.md,
-                    vertical = HandadeulSpacing.xs,
-                ),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+        if (showQuickAction) {
+            Surface(
+                onClick = onQuickAction,
+                shape = HandadeulRadii.Pill,
+                color = colorScheme.primaryContainer,
+                contentColor = colorScheme.onPrimaryContainer,
+                tonalElevation = HandadeulElevation.flat,
+                shadowElevation = HandadeulElevation.flat,
+                modifier = Modifier.defaultMinSize(minHeight = HandadeulSizes.homeCompactPillHeight),
             ) {
-                Icon(
-                    painter = painterResource(
-                        when {
-                            activeTab != SEARCH_TAB_BOOK -> Res.drawable.ic_book_2
-                            isSearchMode -> Res.drawable.ic_sort
-                            else -> Res.drawable.ic_search
-                        },
+                Row(
+                    modifier = Modifier.padding(
+                        horizontal = HandadeulSpacing.md,
+                        vertical = HandadeulSpacing.xs,
                     ),
-                    contentDescription = null,
-                    modifier = Modifier.size(HandadeulSizes.iconInline),
-                    tint = colorScheme.onPrimaryContainer,
-                )
-                Text(
-                    text = quickActionLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colorScheme.onPrimaryContainer,
-                    maxLines = 1,
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            when {
+                                activeTab != SEARCH_TAB_BOOK -> Res.drawable.ic_book_2
+                                isSearchMode -> Res.drawable.ic_sort
+                                else -> Res.drawable.ic_search
+                            },
+                        ),
+                        contentDescription = null,
+                        modifier = Modifier.size(HandadeulSizes.iconInline),
+                        tint = colorScheme.onPrimaryContainer,
+                    )
+                    Text(
+                        text = quickActionLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colorScheme.onPrimaryContainer,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }
@@ -528,12 +708,14 @@ private fun AlphabeticalSearchTabContent(
     quickJumpMatch: QuickJumpResult?,
     searchResults: List<DailyVerse>,
     isWide: Boolean,
+    purpose: BibleSearchPurpose,
     onSelectTestament: (TestamentFilter) -> Unit,
     onQueryChange: (String) -> Unit,
     onSwitchToCanonical: () -> Unit,
     onBookClick: (BibleBookInfo) -> Unit,
-    onSelectPassage: (bookId: Int, chapter: Int, verse: Int?) -> Unit,
+    onSelectPassageRange: (bookId: Int, chapterStart: Int, verseStart: Int?, chapterEnd: Int?, verseEnd: Int?) -> Unit,
 ) {
+    val isPickerMode = purpose == BibleSearchPurpose.PICK_PASSAGE_RANGE
     val groupedBooks = remember(books, testamentFilter, query) {
         books
             .filter { book ->
@@ -580,19 +762,17 @@ private fun AlphabeticalSearchTabContent(
                     }
                 }
                 if (quickJumpMatch != null) {
-                    val label = buildString {
-                        append("${quickJumpMatch.book.fullName} ${quickJumpMatch.chapter}장")
-                        if (quickJumpMatch.verse != null) append(" ${quickJumpMatch.verse}절")
-                        append(" 바로 이동")
-                    }
+                    val label = formatQuickJumpBannerLabel(quickJumpMatch, isPickerMode)
                     BibleSearchTopActionBanner(
                         text = label,
                         leadingIcon = Res.drawable.ic_book_2,
                         onClick = {
-                            onSelectPassage(
+                            onSelectPassageRange(
                                 quickJumpMatch.book.bookId,
                                 quickJumpMatch.chapter,
                                 quickJumpMatch.verse,
+                                quickJumpMatch.chapterEnd ?: quickJumpMatch.chapter,
+                                quickJumpMatch.verseEnd ?: quickJumpMatch.verse,
                             )
                         },
                     )
@@ -643,7 +823,15 @@ private fun AlphabeticalSearchTabContent(
                     }
                     items(searchResults) { verse ->
                         Surface(
-                            onClick = { onSelectPassage(verse.bookId, verse.chapter, verse.verse) },
+                            onClick = {
+                                onSelectPassageRange(
+                                    verse.bookId,
+                                    verse.chapter,
+                                    verse.verse,
+                                    verse.chapter,
+                                    verse.verse,
+                                )
+                            },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(HandadeulRadii.md),
                             color = MaterialTheme.colorScheme.surface,
@@ -700,19 +888,17 @@ private fun AlphabeticalSearchTabContent(
         }
         if (quickJumpMatch != null) {
             item {
-                val label = buildString {
-                    append("${quickJumpMatch.book.fullName} ${quickJumpMatch.chapter}장")
-                    if (quickJumpMatch.verse != null) append(" ${quickJumpMatch.verse}절")
-                    append(" 바로 이동")
-                }
+                val label = formatQuickJumpBannerLabel(quickJumpMatch, isPickerMode)
                 BibleSearchTopActionBanner(
                     text = label,
                     leadingIcon = Res.drawable.ic_book_2,
                     onClick = {
-                        onSelectPassage(
+                        onSelectPassageRange(
                             quickJumpMatch.book.bookId,
                             quickJumpMatch.chapter,
                             quickJumpMatch.verse,
+                            quickJumpMatch.chapterEnd ?: quickJumpMatch.chapter,
+                            quickJumpMatch.verseEnd ?: quickJumpMatch.verse,
                         )
                     },
                 )
@@ -771,7 +957,15 @@ private fun AlphabeticalSearchTabContent(
             }
             items(searchResults) { verse ->
                 Surface(
-                    onClick = { onSelectPassage(verse.bookId, verse.chapter, verse.verse) },
+                    onClick = {
+                        onSelectPassageRange(
+                            verse.bookId,
+                            verse.chapter,
+                            verse.verse,
+                            verse.chapter,
+                            verse.verse,
+                        )
+                    },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(HandadeulRadii.md),
                     color = MaterialTheme.colorScheme.surface,
@@ -969,6 +1163,8 @@ private fun ChapterGridTabContent(
     selectedChapter: Int,
     columns: Int = NUMBER_GRID_COLUMNS,
     showBanner: Boolean = true,
+    rangeStartChapter: Int? = null,
+    rangeEndChapter: Int? = null,
     onOpenChapterDirectly: () -> Unit,
     onChapterClick: (Int) -> Unit,
 ) {
@@ -996,16 +1192,117 @@ private fun ChapterGridTabContent(
         items(rows) { rowNums ->
             BorderlessNumberGridRow(
                 numbers = rowNums,
-                selectedNumber = selectedChapter,
                 columns = columns,
+                isEndpoint = { ch ->
+                    ch == selectedChapter || ch == rangeStartChapter || ch == rangeEndChapter
+                },
+                isInRange = { ch ->
+                    rangeStartChapter != null && rangeEndChapter != null &&
+                        ch in (rangeStartChapter + 1) until rangeEndChapter
+                },
                 onNumberClick = onChapterClick,
             )
         }
     }
 }
 
+@Composable
+private fun PassageRangeConfirmBar(
+    selectedLabel: String,
+    confirmText: String,
+    canReset: Boolean,
+    onReset: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val extendedColors = HandadeulTheme.colors
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = colorScheme.surface,
+        tonalElevation = HandadeulElevation.flat,
+        shadowElevation = HandadeulElevation.flat,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            HorizontalDivider(
+                thickness = HandadeulBorders.defaultWidth,
+                color = extendedColors.divider,
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = HandadeulSpacing.screenHorizontal,
+                        vertical = HandadeulSpacing.md,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = HandadeulSizes.compactPillMinHeight),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = selectedLabel,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (canReset) {
+                        Surface(
+                            onClick = onReset,
+                            shape = HandadeulRadii.Chip,
+                            color = extendedColors.surfaceSubtle,
+                            tonalElevation = HandadeulElevation.flat,
+                            shadowElevation = HandadeulElevation.flat,
+                        ) {
+                            Text(
+                                text = "초기화",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = extendedColors.textMuted,
+                                modifier = Modifier.padding(
+                                    horizontal = HandadeulSpacing.sm,
+                                    vertical = HandadeulSpacing.xxs,
+                                ),
+                            )
+                        }
+                    }
+                }
+                HandadeulButton(
+                    text = confirmText,
+                    onClick = onConfirm,
+                    variant = HandadeulButtonVariant.Confirm,
+                    compactShape = true,
+                )
+            }
+        }
+    }
+}
+
+private fun formatQuickJumpBannerLabel(
+    match: QuickJumpResult,
+    isPickerMode: Boolean,
+): String = buildString {
+    append("${match.book.fullName} ${match.chapter}")
+    if (match.verse != null) {
+        append(":${match.verse}")
+        val endCh = match.chapterEnd ?: match.chapter
+        if (endCh != match.chapter && match.verseEnd != null) {
+            append("~$endCh:${match.verseEnd}")
+        } else if (match.verseEnd != null && match.verseEnd != match.verse) {
+            append("~${match.verseEnd}")
+        }
+    } else {
+        append("장")
+    }
+    append(if (isPickerMode) " 연결" else " 바로 이동")
+}
+
 /**
- * 무테두리 절 선택 그리드 (Image 3 Frame 4 충실 재현 + 장 처음부터 바로 읽기 버튼)
+ * 무테두리 절 선택 그리드 (Image 3 Frame 4 충실 재현 + 장 경계 넘나드는 범위 2탭 선택 모드)
  */
 @Composable
 private fun VerseGridTabContent(
@@ -1014,9 +1311,13 @@ private fun VerseGridTabContent(
     verseNumbers: List<Int>,
     columns: Int = NUMBER_GRID_COLUMNS,
     showBanner: Boolean = true,
+    purpose: BibleSearchPurpose = BibleSearchPurpose.READ,
+    rangeStart: VersePoint? = null,
+    rangeEnd: VersePoint? = null,
     onOpenChapterFromStart: () -> Unit,
     onVerseClick: (Int) -> Unit,
 ) {
+    val isPickerMode = purpose == BibleSearchPurpose.PICK_PASSAGE_RANGE
     val rows = remember(verseNumbers, columns) { verseNumbers.chunked(columns) }
 
     LazyColumn(
@@ -1029,7 +1330,23 @@ private fun VerseGridTabContent(
         ),
         verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
     ) {
-        if (showBanner) {
+        if (isPickerMode) {
+            item {
+                val guide = when {
+                    rangeStart == null -> "시작 절과 끝 절을 눌러 범위를 선택하세요"
+                    rangeEnd == null -> "끝 절을 누르세요 (다른 장 이동 가능)"
+                    else -> "범위 선택 완료 · 다른 절을 누르면 새로 선택"
+                }
+                Text(
+                    text = guide,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = HandadeulTheme.colors.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(bottom = HandadeulSpacing.xs),
+                )
+            }
+        } else if (showBanner) {
             item {
                 QuickOpenChapterLink(
                     label = "${book.fullName} ${chapter}장 처음부터 바로 읽기",
@@ -1048,8 +1365,19 @@ private fun VerseGridTabContent(
             items(rows) { rowNums ->
                 BorderlessNumberGridRow(
                     numbers = rowNums,
-                    selectedNumber = null,
                     columns = columns,
+                    isEndpoint = { verse ->
+                        if (!isPickerMode) false else {
+                            val pt = VersePoint(chapter, verse)
+                            pt == rangeStart || pt == rangeEnd
+                        }
+                    },
+                    isInRange = { verse ->
+                        if (!isPickerMode || rangeStart == null || rangeEnd == null) false else {
+                            val pt = VersePoint(chapter, verse)
+                            pt > rangeStart && pt < rangeEnd
+                        }
+                    },
                     onNumberClick = onVerseClick,
                 )
             }
@@ -1072,24 +1400,37 @@ private fun QuickOpenChapterLink(
 @Composable
 private fun BorderlessNumberGridRow(
     numbers: List<Int>,
-    selectedNumber: Int?,
+    isEndpoint: (Int) -> Boolean,
+    isInRange: (Int) -> Boolean = { false },
     columns: Int = NUMBER_GRID_COLUMNS,
     onNumberClick: (Int) -> Unit,
 ) {
+    val colorScheme = MaterialTheme.colorScheme
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
     ) {
         numbers.forEach { num ->
-            val isSelected = num == selectedNumber
+            val endpoint = isEndpoint(num)
+            val inRange = !endpoint && isInRange(num)
+            val containerColor = when {
+                endpoint -> colorScheme.primary
+                inRange -> colorScheme.primaryContainer
+                else -> colorScheme.background
+            }
+            val contentColor = when {
+                endpoint -> colorScheme.onPrimary
+                inRange -> colorScheme.onPrimaryContainer
+                else -> colorScheme.onBackground
+            }
             Surface(
                 onClick = { onNumberClick(num) },
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = HandadeulSizes.chapterGridCellSize),
                 shape = RoundedCornerShape(HandadeulRadii.md),
-                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.background,
-                contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onBackground,
+                color = containerColor,
+                contentColor = contentColor,
                 tonalElevation = HandadeulElevation.flat,
                 shadowElevation = HandadeulElevation.flat,
             ) {
@@ -1097,7 +1438,7 @@ private fun BorderlessNumberGridRow(
                     Text(
                         text = num.toString(),
                         style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            fontWeight = if (endpoint) FontWeight.Bold else FontWeight.Medium,
                         ),
                     )
                 }

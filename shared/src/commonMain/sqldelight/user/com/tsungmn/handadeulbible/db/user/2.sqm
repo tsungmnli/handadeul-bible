@@ -1,0 +1,1 @@
+ALTER TABLE sermon_passages ADD COLUMN chapter_end INTEGER;

@@ -39,6 +39,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.tsungmn.handadeulbible.domain.model.DailyVerse
 import com.tsungmn.handadeulbible.domain.model.HomeDashboardData
 import com.tsungmn.handadeulbible.domain.model.HomeShortcutCounts
+import com.tsungmn.handadeulbible.domain.model.WorshipType
 import com.tsungmn.handadeulbible.domain.model.ReadingPlanSummary
 import com.tsungmn.handadeulbible.domain.model.RecentSermonSummary
 import com.tsungmn.handadeulbible.ui.components.FiveStepProgressBar
@@ -637,13 +638,7 @@ private fun HomeLoadingContent() {
     }
 }
 
-private fun worshipTypeLabel(code: String): String = when (code) {
-    "SUNDAY" -> "주일예배"
-    "WEDNESDAY" -> "수요예배"
-    "CELL" -> "구역예배"
-    "DAWN" -> "새벽기도"
-    else -> "예배"
-}
+private fun worshipTypeLabel(code: String): String = WorshipType.fromCode(code).label
 
 private fun previewHomeData(
     withPlan: Boolean = false,

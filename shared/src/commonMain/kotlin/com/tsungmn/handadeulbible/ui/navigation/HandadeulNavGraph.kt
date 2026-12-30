@@ -38,7 +38,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,6 +48,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
+import com.tsungmn.handadeulbible.core.audio.RecorderState
+import com.tsungmn.handadeulbible.core.audio.rememberMicrophonePermissionRequester
 import com.tsungmn.handadeulbible.core.di.HandadeulContainer
 import com.tsungmn.handadeulbible.core.platform.PlatformBackHandler
 import com.tsungmn.handadeulbible.domain.BibleCopyFormatSettings
@@ -56,6 +58,7 @@ import com.tsungmn.handadeulbible.domain.UserPreferenceKeys
 import com.tsungmn.handadeulbible.domain.loadCopyFormatSettings
 import com.tsungmn.handadeulbible.domain.model.LanguageInfo
 import com.tsungmn.handadeulbible.domain.model.TranslationInfo
+import com.tsungmn.handadeulbible.domain.model.WorshipType
 import com.tsungmn.handadeulbible.ui.components.ClipChip
 import com.tsungmn.handadeulbible.ui.components.GlobalMiniPlayer
 import com.tsungmn.handadeulbible.ui.components.HandadeulBottomBar
@@ -64,13 +67,12 @@ import com.tsungmn.handadeulbible.ui.components.HandadeulTab
 import com.tsungmn.handadeulbible.ui.components.HandadeulToastData
 import com.tsungmn.handadeulbible.ui.components.HandadeulToastHost
 import com.tsungmn.handadeulbible.ui.components.HandadeulTopBar
-import com.tsungmn.handadeulbible.ui.components.RecordingStatus
-import com.tsungmn.handadeulbible.ui.components.SermonRecordingToolbar
 import com.tsungmn.handadeulbible.ui.components.horizontalSafeDrawingPadding
 import com.tsungmn.handadeulbible.ui.screens.bible.BibleActiveSheet
 import com.tsungmn.handadeulbible.ui.screens.bible.BibleBookIntroScreen
 import com.tsungmn.handadeulbible.ui.screens.bible.BibleMemoEditorScreen
 import com.tsungmn.handadeulbible.ui.screens.bible.BibleScreen
+import com.tsungmn.handadeulbible.ui.screens.bible.BibleSearchPurpose
 import com.tsungmn.handadeulbible.ui.screens.bible.BibleSearchScreen
 import com.tsungmn.handadeulbible.ui.screens.bible.BibleTranslationScreen
 import com.tsungmn.handadeulbible.ui.screens.bible.BibleUiState
@@ -78,6 +80,11 @@ import com.tsungmn.handadeulbible.ui.screens.bible.BibleViewModel
 import com.tsungmn.handadeulbible.ui.screens.bible.SplitPaneTarget
 import com.tsungmn.handadeulbible.ui.screens.home.HomeScreen
 import com.tsungmn.handadeulbible.ui.screens.home.HomeViewModel
+import com.tsungmn.handadeulbible.ui.screens.recording.ActiveRecordingScreen
+import com.tsungmn.handadeulbible.ui.screens.recording.RecordingListUiState
+import com.tsungmn.handadeulbible.ui.screens.recording.RecordingTabScreen
+import com.tsungmn.handadeulbible.ui.screens.recording.RecordingViewModel
+import com.tsungmn.handadeulbible.ui.screens.recording.SermonDetailScreen
 import com.tsungmn.handadeulbible.ui.screens.settings.SettingsScreen
 import com.tsungmn.handadeulbible.ui.theme.HandadeulBorders
 import com.tsungmn.handadeulbible.ui.theme.HandadeulElevation
@@ -86,7 +93,6 @@ import com.tsungmn.handadeulbible.ui.theme.HandadeulSizes
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSpacing
 import com.tsungmn.handadeulbible.ui.theme.HandadeulTheme
 import handadeul_bible.shared.generated.resources.Res
-import handadeul_bible.shared.generated.resources.ic_mic
 import handadeul_bible.shared.generated.resources.ic_music_note
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -121,6 +127,15 @@ sealed interface HandadeulRoute {
     data object Recording : HandadeulRoute
 
     @Serializable
+    data object ActiveRecording : HandadeulRoute
+
+    @Serializable
+    data class SermonDetail(val sermonId: String) : HandadeulRoute
+
+    @Serializable
+    data class BiblePassagePicker(val sermonId: String) : HandadeulRoute
+
+    @Serializable
     data object Hymn : HandadeulRoute
 
     @Serializable
@@ -149,6 +164,9 @@ fun HandadeulRoute.toTabOrNull(): HandadeulTab? = when (this) {
     HandadeulRoute.BibleTranslations,
     HandadeulRoute.BibleBookIntro,
     HandadeulRoute.BibleMemoEditor,
+    HandadeulRoute.ActiveRecording,
+    is HandadeulRoute.SermonDetail,
+    is HandadeulRoute.BiblePassagePicker,
     -> null
 }
 
@@ -179,8 +197,40 @@ fun HandadeulAppShell(
             userRepository = repositories.user,
         )
     }
+    val recordingViewModel = viewModel(key = "recording") {
+        RecordingViewModel(
+            contentRepository = repositories.content,
+            userRepository = repositories.user,
+        )
+    }
+
+    val recorderSnapshot by recordingViewModel.recorderState.collectAsState()
+    val playbackSnapshot by recordingViewModel.playbackState.collectAsState()
+    val recordingListState by recordingViewModel.listUiState.collectAsState()
+    val activeDraft by recordingViewModel.activeDraft.collectAsState()
+    val sermonDetailState by recordingViewModel.detailUiState.collectAsState()
+    val isLiveRecording = recorderSnapshot.state == RecorderState.RECORDING ||
+        recorderSnapshot.state == RecorderState.PAUSED
 
     val navController = rememberNavController()
+
+    val requestMicPermission = rememberMicrophonePermissionRequester { granted ->
+        if (granted) {
+            recordingViewModel.startNewRecording()
+        } else {
+            recordingViewModel.onMicrophonePermissionDenied()
+        }
+        navController.navigate(HandadeulRoute.ActiveRecording)
+    }
+
+    fun startZeroFrictionRecording() {
+        if (recordingViewModel.isRecordingInProgress() || recordingViewModel.hasMicrophonePermission()) {
+            recordingViewModel.startNewRecording()
+            navController.navigate(HandadeulRoute.ActiveRecording)
+        } else {
+            requestMicPermission()
+        }
+    }
     var selectedTab by rememberSaveable { mutableStateOf(HandadeulTab.HOME) }
     val tabBackStack = remember { mutableStateListOf<HandadeulTab>() }
     var openSearchInQueryMode by remember { mutableStateOf(false) }
@@ -331,11 +381,11 @@ fun HandadeulAppShell(
                                                 navigateToTab(HandadeulTab.BIBLE)
                                             },
                                             onOpenReadingPlan = { navigateToTab(HandadeulTab.BIBLE) },
-                                            onStartRecording = {
-                                                appState = appState.copy(isRecordingActive = true)
-                                                navigateToTab(HandadeulTab.RECORDING)
+                                            onStartRecording = ::startZeroFrictionRecording,
+                                            onOpenRecentSermon = { sermonId ->
+                                                recordingViewModel.openSermonDetail(sermonId)
+                                                navController.navigate(HandadeulRoute.SermonDetail(sermonId))
                                             },
-                                            onOpenRecentSermon = { navigateToTab(HandadeulTab.RECORDING) },
                                             onOpenSearchHistory = {
                                                 openSearchInQueryMode = true
                                                 bibleViewModel.onQuickJumpQueryChanged("")
@@ -393,6 +443,10 @@ fun HandadeulAppShell(
                                             onOpenBookIntroPage = {
                                                 navController.navigate(HandadeulRoute.BibleBookIntro)
                                             },
+                                            onOpenSermonDetail = { sermonId ->
+                                                recordingViewModel.openSermonDetail(sermonId)
+                                                navController.navigate(HandadeulRoute.SermonDetail(sermonId))
+                                            },
                                             onOpenSheet = bibleViewModel::openSheet,
                                             onDismissSheet = bibleViewModel::dismissSheet,
                                             onClearSnackbar = bibleViewModel::clearSnackbar,
@@ -419,11 +473,21 @@ fun HandadeulAppShell(
                                     }
 
                                     HandadeulTab.RECORDING -> {
-                                        RecordingShellScreen(
-                                            isRecordingActive = appState.isRecordingActive,
-                                            onToggleRecording = {
-                                                appState = appState.copy(isRecordingActive = !appState.isRecordingActive)
+                                        RecordingTabScreen(
+                                            uiState = recordingListState,
+                                            recorderSnapshot = recorderSnapshot,
+                                            onSelectWorshipType = recordingViewModel::selectWorshipFilter,
+                                            onSearchQueryChange = recordingViewModel::onSearchQueryChanged,
+                                            onAddCustomWorshipType = recordingViewModel::addCustomWorshipType,
+                                            onStartRecording = ::startZeroFrictionRecording,
+                                            onOpenActiveRecording = {
+                                                navController.navigate(HandadeulRoute.ActiveRecording)
                                             },
+                                            onOpenSermonDetail = { sermonId ->
+                                                recordingViewModel.openSermonDetail(sermonId)
+                                                navController.navigate(HandadeulRoute.SermonDetail(sermonId))
+                                            },
+                                            onRetry = recordingViewModel::refresh,
                                         )
                                     }
 
@@ -509,7 +573,7 @@ fun HandadeulAppShell(
                                 HandadeulBottomBar(
                                     selectedTab = selectedTab,
                                     onTabSelected = ::navigateToTab,
-                                    isRecordingActive = appState.isRecordingActive,
+                                    isRecordingActive = isLiveRecording || appState.isRecordingActive,
                                 )
                             }
                         }
@@ -660,6 +724,134 @@ fun HandadeulAppShell(
                     }
                 }
 
+                composable<HandadeulRoute.ActiveRecording> {
+                    val listSuccess = (recordingListState as? RecordingListUiState.Success)?.content
+                    val speakers = listSuccess?.recentSpeakers.orEmpty()
+                    val worshipTypes = listSuccess?.availableWorshipTypes ?: WorshipType.DEFAULTS
+                    ActiveRecordingScreen(
+                        recorderSnapshot = recorderSnapshot,
+                        draft = activeDraft,
+                        recentSpeakers = speakers,
+                        availableWorshipTypes = worshipTypes,
+                        onAddCustomWorshipType = recordingViewModel::addCustomWorshipType,
+                        onMinimize = { navController.popBackStack() },
+                        onRequestPermissionAgain = requestMicPermission,
+                        onTogglePauseResume = recordingViewModel::togglePauseResumeRecording,
+                        onQuickNoteChange = recordingViewModel::onQuickNoteChanged,
+                        onAddTimestamp = recordingViewModel::addLiveTimestamp,
+                        onRemoveTimestamp = recordingViewModel::removeLiveTimestamp,
+                        onConfirmCancel = {
+                            recordingViewModel.cancelRecording()
+                            navController.popBackStack()
+                        },
+                        onFinishAndSave = { title, speaker, type ->
+                            recordingViewModel.finishAndSaveRecording(title, speaker, type) { savedId ->
+                                homeViewModel.refresh()
+                                recordingViewModel.openSermonDetail(savedId)
+                                navController.navigate(HandadeulRoute.SermonDetail(savedId)) {
+                                    popUpTo<HandadeulRoute.ActiveRecording> { inclusive = true }
+                                }
+                            }
+                        },
+                    )
+                }
+
+                composable<HandadeulRoute.SermonDetail> { entry ->
+                    val route = entry.toRoute<HandadeulRoute.SermonDetail>()
+                    SermonDetailScreen(
+                        uiState = sermonDetailState,
+                        playbackSnapshot = playbackSnapshot,
+                        scriptureScale = scriptureScale,
+                        onNavigateBack = { navController.popBackStack() },
+                        onTogglePlayPause = recordingViewModel::togglePlayPauseDetail,
+                        onSeekTo = recordingViewModel::seekDetailTo,
+                        onSkipBy = recordingViewModel::skipDetailBy,
+                        onCycleSpeed = recordingViewModel::cyclePlaybackSpeed,
+                        onAddTimestamp = recordingViewModel::addTimestampAtCurrentPosition,
+                        onDeleteTimestamp = recordingViewModel::deleteTimestamp,
+                        onOpenPassagePicker = { id ->
+                            bibleViewModel.onQuickJumpQueryChanged("")
+                            navController.navigate(HandadeulRoute.BiblePassagePicker(id))
+                        },
+                        onPreviewPassage = recordingViewModel::openInlineScripturePreview,
+                        onDismissPassagePreview = recordingViewModel::dismissInlineScripturePreview,
+                        onRemovePassage = { passageId ->
+                            recordingViewModel.removePassage(passageId)
+                            bibleViewModel.retry()
+                        },
+                        onOpenPassageInBible = { bookId, chapter, verse ->
+                            bibleViewModel.openPassage(bookId, chapter, verse)
+                            navController.popBackStack()
+                            navigateToTab(HandadeulTab.BIBLE)
+                        },
+                        onUpdateMetadata = recordingViewModel::updateSermonMetadata,
+                        onAddCustomWorshipType = recordingViewModel::addCustomWorshipType,
+                        onUpdateNotes = recordingViewModel::updateSermonNotes,
+                        onDeleteSermon = {
+                            recordingViewModel.deleteOpenSermon {
+                                homeViewModel.refresh()
+                                bibleViewModel.retry()
+                                navController.popBackStack()
+                            }
+                        },
+                        onRetry = { recordingViewModel.openSermonDetail(route.sermonId) },
+                    )
+                }
+
+                composable<HandadeulRoute.BiblePassagePicker> { entry ->
+                    val route = entry.toRoute<HandadeulRoute.BiblePassagePicker>()
+                    PlatformBackHandler(enabled = true) { navController.popBackStack() }
+                    val bibleUiState by bibleViewModel.uiState.collectAsState()
+                    val success = (bibleUiState as? BibleUiState.Success)?.content
+                    if (success != null) {
+                        BibleSearchScreen(
+                            currentBook = success.currentBook,
+                            currentChapter = success.chapter,
+                            books = success.availableBooks,
+                            query = success.quickJumpQuery,
+                            quickJumpMatch = success.quickJumpMatch,
+                            searchResults = success.searchResults,
+                            verseNumbersPreview = success.quickJumpVersesPreview,
+                            onQueryChange = bibleViewModel::onQuickJumpQueryChanged,
+                            onRequestVerseNumbers = bibleViewModel::loadVerseNumbersForQuickJump,
+                            onSelectPassage = { bookId, chapter, verse ->
+                                recordingViewModel.attachPassageToSermon(
+                                    sermonId = route.sermonId,
+                                    bookId = bookId,
+                                    chapterStart = chapter,
+                                    verseStart = verse,
+                                    chapterEnd = chapter,
+                                    verseEnd = verse,
+                                ) {
+                                    bibleViewModel.retry()
+                                    navController.popBackStack()
+                                }
+                            },
+                            onSelectPassageRange = { bookId, chapterStart, verseStart, chapterEnd, verseEnd ->
+                                recordingViewModel.attachPassageToSermon(
+                                    sermonId = route.sermonId,
+                                    bookId = bookId,
+                                    chapterStart = chapterStart,
+                                    verseStart = verseStart,
+                                    chapterEnd = chapterEnd,
+                                    verseEnd = verseEnd,
+                                ) {
+                                    bibleViewModel.retry()
+                                    navController.popBackStack()
+                                }
+                            },
+                            onNavigateBack = { navController.popBackStack() },
+                            initialSearchMode = false,
+                            purpose = BibleSearchPurpose.PICK_PASSAGE_RANGE,
+                        )
+                    } else {
+                        HandadeulTopBar(
+                            title = "본문 구절 연결",
+                            onNavigateBack = { navController.popBackStack() },
+                        )
+                    }
+                }
+
                 composable<HandadeulRoute.Appendix> {
                     PlatformBackHandler(enabled = true) { navController.popBackStack() }
                     AppendixShellScreen(
@@ -702,51 +894,6 @@ fun HandadeulAppShell(
                         onNavigateBack = { navController.popBackStack() },
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RecordingShellScreen(
-    isRecordingActive: Boolean,
-    onToggleRecording: () -> Unit,
-) {
-    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-    ) {
-        HandadeulTopBar(title = "녹음")
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .horizontalSafeDrawingPadding()
-                .padding(
-                    start = HandadeulSpacing.screenHorizontal,
-                    end = HandadeulSpacing.screenHorizontal,
-                    bottom = HandadeulSizes.bottomBarHeight + navBarBottom,
-                ),
-            verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.md),
-        ) {
-            if (isRecordingActive) {
-                SermonRecordingToolbar(
-                    status = RecordingStatus.Recording,
-                    elapsedTimeText = "00:42",
-                    onTogglePauseResume = onToggleRecording,
-                    onStopClick = onToggleRecording,
-                    onBookmarkTimestamp = {},
-                )
-            } else {
-                HandadeulEmptyState(
-                    iconRes = Res.drawable.ic_mic,
-                    title = "녹음 파일이 없습니다",
-                    description = "예배 중 1탭으로 바로 녹음을 시작하고, 본문과 기도제목을 나중에 정리해보세요.",
-                    actionText = "녹음 상태 미리보기",
-                    onActionClick = onToggleRecording,
-                )
             }
         }
     }

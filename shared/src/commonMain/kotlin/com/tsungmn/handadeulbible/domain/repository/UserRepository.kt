@@ -1,9 +1,14 @@
 package com.tsungmn.handadeulbible.domain.repository
 
 import com.tsungmn.handadeulbible.domain.model.BibleWindowTab
+import com.tsungmn.handadeulbible.domain.model.ChapterSermonLink
 import com.tsungmn.handadeulbible.domain.model.HomeShortcutCounts
 import com.tsungmn.handadeulbible.domain.model.ReadingPlanSummary
 import com.tsungmn.handadeulbible.domain.model.RecentSermonSummary
+import com.tsungmn.handadeulbible.domain.model.SermonDetailData
+import com.tsungmn.handadeulbible.domain.model.SermonPassageRef
+import com.tsungmn.handadeulbible.domain.model.SermonRecordingItem
+import com.tsungmn.handadeulbible.domain.model.SermonTimestampItem
 import com.tsungmn.handadeulbible.domain.model.VerseMemoItem
 
 interface UserRepository {
@@ -42,4 +47,16 @@ interface UserRepository {
     suspend fun saveBibleWindow(window: BibleWindowTab)
     suspend fun deleteBibleWindow(id: String)
     suspend fun setActiveBibleWindow(id: String, updatedAt: Long)
+
+    // Sermon Recordings (Phase 4)
+    suspend fun getAllSermons(): List<SermonRecordingItem>
+    suspend fun getSermonDetail(sermonId: String): SermonDetailData?
+    suspend fun saveSermon(sermon: SermonRecordingItem)
+    suspend fun deleteSermon(sermonId: String)
+    suspend fun getRecentSpeakers(): List<String>
+    suspend fun addSermonPassage(passage: SermonPassageRef)
+    suspend fun deleteSermonPassage(passageId: String)
+    suspend fun saveSermonTimestamp(timestamp: SermonTimestampItem)
+    suspend fun deleteSermonTimestamp(timestampId: String)
+    suspend fun getSermonsForChapter(bookId: Int, chapter: Int): List<ChapterSermonLink>
 }

@@ -6,6 +6,7 @@ import com.tsungmn.handadeulbible.domain.BibleCopyFormatSettings
 import com.tsungmn.handadeulbible.domain.model.BibleBookInfo
 import com.tsungmn.handadeulbible.domain.model.BibleWindowTab
 import com.tsungmn.handadeulbible.domain.model.BookIntroduction
+import com.tsungmn.handadeulbible.domain.model.ChapterSermonLink
 import com.tsungmn.handadeulbible.domain.model.DailyVerse
 import com.tsungmn.handadeulbible.domain.model.TranslationInfo
 import com.tsungmn.handadeulbible.domain.model.VerseMemoItem
@@ -77,6 +78,7 @@ enum class BibleActiveSheet {
     MemoEditor,
     WindowTabMenu,
     RenameWindowTab,
+    RelatedSermons,
 }
 
 @Immutable
@@ -98,6 +100,7 @@ data class BibleContentState(
     val lockedGroupRange: IntRange? = null,
     val userFontScale: Float = 1.0f,
     val relatedSermonCount: Int = 0,
+    val chapterSermons: List<ChapterSermonLink> = emptyList(),
     val chapterMediaAttachments: List<VisualMediaAttachment> = emptyList(),
     val bookIntroduction: BookIntroduction? = null,
     val introLanguageCode: String = "ko",

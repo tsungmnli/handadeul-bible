@@ -86,4 +86,60 @@ class QuickJumpParserTest {
         assertEquals(listOf(21), books.filter { KoreanChoseongMatcher.matchesBook(it, "ㅈㄷㅅ") }.map { it.bookId })
         assertEquals(listOf(1), books.filter { it.languageCode == "en" && KoreanChoseongMatcher.matchesBook(it, "gen") }.map { it.bookId })
     }
+
+    @Test
+    fun parsesAndNormalizesVerseRanges() {
+        val r1 = QuickJumpParser.parse("창 1:15-30", sampleBooks)
+        assertNotNull(r1)
+        assertEquals(15, r1.verse)
+        assertEquals(30, r1.verseEnd)
+
+        val r2 = QuickJumpParser.parse("창세기 1장 15절~30절", sampleBooks)
+        assertNotNull(r2)
+        assertEquals(15, r2.verse)
+        assertEquals(30, r2.verseEnd)
+
+        val r3 = QuickJumpParser.parse("Gen 1:15-30", sampleBooks)
+        assertNotNull(r3)
+        assertEquals(1, r3.book.bookId)
+        assertEquals(15, r3.verse)
+        assertEquals(30, r3.verseEnd)
+
+        val reversed = QuickJumpParser.parse("창 1:30-15", sampleBooks)
+        assertNotNull(reversed)
+        assertEquals(15, reversed.verse)
+        assertEquals(30, reversed.verseEnd)
+    }
+
+    @Test
+    fun parsesAndNormalizesCrossChapterRanges() {
+        val r1 = QuickJumpParser.parse("창 1:29-2:1", sampleBooks)
+        assertNotNull(r1)
+        assertEquals(1, r1.chapter)
+        assertEquals(29, r1.verse)
+        assertEquals(2, r1.chapterEnd)
+        assertEquals(1, r1.verseEnd)
+
+        val r2 = QuickJumpParser.parse("창세기 1장 29절~2장 1절", sampleBooks)
+        assertNotNull(r2)
+        assertEquals(1, r2.chapter)
+        assertEquals(29, r2.verse)
+        assertEquals(2, r2.chapterEnd)
+        assertEquals(1, r2.verseEnd)
+
+        val r3 = QuickJumpParser.parse("Gen 1:29-2:1", sampleBooks)
+        assertNotNull(r3)
+        assertEquals(1, r3.book.bookId)
+        assertEquals(1, r3.chapter)
+        assertEquals(29, r3.verse)
+        assertEquals(2, r3.chapterEnd)
+        assertEquals(1, r3.verseEnd)
+
+        val reversed = QuickJumpParser.parse("창 2:1-1:29", sampleBooks)
+        assertNotNull(reversed)
+        assertEquals(1, reversed.chapter)
+        assertEquals(29, reversed.verse)
+        assertEquals(2, reversed.chapterEnd)
+        assertEquals(1, reversed.verseEnd)
+    }
 }

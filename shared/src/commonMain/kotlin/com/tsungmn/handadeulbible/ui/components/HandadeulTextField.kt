@@ -54,6 +54,7 @@ fun HandadeulTextField(
     enabled: Boolean = true,
     singleLine: Boolean = true,
     showClearButton: Boolean = true,
+    compact: Boolean = false,
     clearContentDescription: String = "입력 내용 지우기",
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
@@ -61,6 +62,16 @@ fun HandadeulTextField(
     var isFocused by remember { mutableStateOf(false) }
     val colorScheme = MaterialTheme.colorScheme
     val extendedColors = HandadeulTheme.colors
+    val inputTextStyle = if (compact) {
+        MaterialTheme.typography.bodyLarge
+    } else {
+        MaterialTheme.typography.headlineMedium
+    }
+    val rowMinHeight = if (compact) {
+        HandadeulSizes.timestampComposerMinHeight
+    } else {
+        HandadeulSizes.minTouchTarget
+    }
 
     val underlineColor by animateColorAsState(
         targetValue = when {
@@ -98,7 +109,7 @@ fun HandadeulTextField(
             onValueChange = onValueChange,
             enabled = enabled,
             singleLine = singleLine,
-            textStyle = MaterialTheme.typography.headlineMedium.copy(color = textColor),
+            textStyle = inputTextStyle.copy(color = textColor),
             cursorBrush = SolidColor(cursorColor),
             keyboardOptions = keyboardOptions,
             keyboardActions = keyboardActions,
@@ -110,7 +121,7 @@ fun HandadeulTextField(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = HandadeulSizes.minTouchTarget),
+                            .defaultMinSize(minHeight = rowMinHeight),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
@@ -122,7 +133,7 @@ fun HandadeulTextField(
                             if (value.isEmpty()) {
                                 Text(
                                     text = placeholder,
-                                    style = MaterialTheme.typography.headlineMedium,
+                                    style = inputTextStyle,
                                     color = extendedColors.textMuted,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,

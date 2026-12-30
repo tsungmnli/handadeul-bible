@@ -87,6 +87,7 @@ import com.tsungmn.handadeulbible.domain.model.BookIntroSection
 import com.tsungmn.handadeulbible.domain.model.BookIntroduction
 import com.tsungmn.handadeulbible.domain.model.TranslationInfo
 import com.tsungmn.handadeulbible.domain.model.VisualMediaAttachment
+import com.tsungmn.handadeulbible.domain.model.formatDurationMs
 import com.tsungmn.handadeulbible.ui.components.ClipChip
 import com.tsungmn.handadeulbible.ui.components.HandadeulBottomSheet
 import com.tsungmn.handadeulbible.ui.components.HandadeulButton
@@ -124,6 +125,7 @@ import handadeul_bible.shared.generated.resources.ic_ink_highlighter
 import handadeul_bible.shared.generated.resources.ic_keyboard_arrow_down
 import handadeul_bible.shared.generated.resources.ic_keyboard_double_arrow_down
 import handadeul_bible.shared.generated.resources.ic_lightbulb
+import handadeul_bible.shared.generated.resources.ic_mic
 import handadeul_bible.shared.generated.resources.ic_pause
 import handadeul_bible.shared.generated.resources.ic_play_arrow
 import handadeul_bible.shared.generated.resources.ic_remove
@@ -167,6 +169,7 @@ fun BibleScreen(
     onApplyHighlightColor: (String?) -> Unit,
     onOpenMemoEditorSelected: () -> Unit = {},
     onOpenMemoEditorForVerse: (verseNumber: Int, pane: SplitPaneTarget) -> Unit = { _, _ -> },
+    onOpenSermonDetail: (String) -> Unit = {},
     onBuildCopyTextForSelected: () -> String?,
     onIncreaseFontScale: () -> Unit,
     onDecreaseFontScale: () -> Unit,
@@ -602,6 +605,9 @@ fun BibleScreen(
                                     onMemoClick = {
                                         onOpenMemoEditorForVerse(verse.verseNumber, SplitPaneTarget.PRIMARY)
                                     },
+                                    onRelatedSermonClick = {
+                                        onOpenSheet(BibleActiveSheet.RelatedSermons, null)
+                                    },
                                 )
                             }
 
@@ -735,6 +741,79 @@ fun BibleScreen(
                                     }
                                 },
                             )
+                        }
+
+                        BibleActiveSheet.RelatedSermons -> {
+                            HandadeulBottomSheet(
+                                onDismissRequest = onDismissSheet,
+                                isFormSheet = true,
+                                iconRes = Res.drawable.ic_mic,
+                                iconTint = MaterialTheme.colorScheme.primary,
+                                title = "이 본문 설교 (${content.chapterSermons.size})",
+                            ) {
+                                if (content.chapterSermons.isEmpty()) {
+                                    Text(
+                                        text = "아직 연결된 설교 기록이 없어요.",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = HandadeulTheme.colors.textMuted,
+                                    )
+                                } else {
+                                    Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs)) {
+                                        content.chapterSermons.forEach { sermon ->
+                                            Surface(
+                                                onClick = {
+                                                    onDismissSheet()
+                                                    onOpenSermonDetail(sermon.id)
+                                                },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shape = RoundedCornerShape(HandadeulRadii.md),
+                                                color = MaterialTheme.colorScheme.surface,
+                                                border = BorderStroke(
+                                                    HandadeulBorders.defaultWidth,
+                                                    MaterialTheme.colorScheme.outlineVariant,
+                                                ),
+                                                tonalElevation = HandadeulElevation.flat,
+                                                shadowElevation = HandadeulElevation.flat,
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(HandadeulSpacing.md),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                ) {
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = sermon.title,
+                                                            style = MaterialTheme.typography.bodyLarge,
+                                                            color = MaterialTheme.colorScheme.onSurface,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                        Text(
+                                                            text = buildString {
+                                                                append(sermon.worshipType.label)
+                                                                if (!sermon.speaker.isNullOrBlank()) {
+                                                                    append(" · ${sermon.speaker}")
+                                                                }
+                                                            },
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = HandadeulTheme.colors.textMuted,
+                                                        )
+                                                    }
+                                                    Text(
+                                                        text = formatDurationMs(sermon.durationMs),
+                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                            fontFeatureSettings = "tnum",
+                                                        ),
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
 
                         BibleActiveSheet.WindowTabMenu,

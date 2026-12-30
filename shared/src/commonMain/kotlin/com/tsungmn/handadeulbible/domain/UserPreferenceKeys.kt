@@ -1,5 +1,6 @@
 package com.tsungmn.handadeulbible.domain
 
+import com.tsungmn.handadeulbible.domain.model.WorshipType
 import com.tsungmn.handadeulbible.domain.repository.UserRepository
 
 object UserPreferenceKeys {
@@ -11,6 +12,34 @@ object UserPreferenceKeys {
     const val COPY_INCLUDE_VERSE_NUMBERS = "copy_include_verse_numbers"
     const val COPY_INCLUDE_SECONDARY_TRANSLATION = "copy_include_secondary_translation"
     const val COPY_REFERENCE_POSITION = "copy_reference_position"
+    const val CUSTOM_WORSHIP_TYPES = "custom_worship_types"
+}
+
+suspend fun UserRepository.loadCustomWorshipTypes(): List<WorshipType> {
+    val raw = getPreference(UserPreferenceKeys.CUSTOM_WORSHIP_TYPES).orEmpty()
+    if (raw.isBlank()) return emptyList()
+    val defaultCodes = WorshipType.DEFAULTS.map { it.code }.toSet()
+    val defaultLabels = WorshipType.DEFAULTS.map { it.label }.toSet()
+    return raw.split('\n')
+        .map { it.trim() }
+        .filter { it.isNotEmpty() && it !in defaultCodes && it !in defaultLabels }
+        .distinct()
+        .map { WorshipType.custom(it) }
+}
+
+suspend fun UserRepository.saveCustomWorshipTypes(
+    types: List<WorshipType>,
+    updatedAtEpochMs: Long,
+) {
+    val defaultCodes = WorshipType.DEFAULTS.map { it.code }.toSet()
+    val defaultLabels = WorshipType.DEFAULTS.map { it.label }.toSet()
+    val encoded = types
+        .filter { !it.isDefault }
+        .map { it.label.trim() }
+        .filter { it.isNotEmpty() && it !in defaultCodes && it !in defaultLabels }
+        .distinct()
+        .joinToString("\n")
+    setPreference(UserPreferenceKeys.CUSTOM_WORSHIP_TYPES, encoded, updatedAtEpochMs)
 }
 
 suspend fun UserRepository.loadCopyFormatSettings(): BibleCopyFormatSettings {

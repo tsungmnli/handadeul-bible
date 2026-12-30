@@ -449,6 +449,15 @@ object HandadeulSizes {
     val compactSwatchSize: Dp = 22.dp
     val compactSelectionActionWidth: Dp = 44.dp
     val landscapeDockDividerHeight: Dp = 24.dp
+    val recordingWaveformHeight: Dp = 72.dp
+    val recordingWaveformBarWidth: Dp = 4.dp
+    val audioScrubTrackHeight: Dp = 6.dp
+    val audioScrubTouchHeight: Dp = 32.dp
+    val audioPlayButtonSize: Dp = 52.dp
+    val sermonNoteMinHeight: Dp = 104.dp
+    val passageChipHeight: Dp = 34.dp
+    val passageChipRemoveWidth: Dp = 32.dp
+    val timestampComposerMinHeight: Dp = 44.dp
 }
 
 object HandadeulRadii {
