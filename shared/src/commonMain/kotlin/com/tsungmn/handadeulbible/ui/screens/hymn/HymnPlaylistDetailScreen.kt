@@ -39,6 +39,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import com.tsungmn.handadeulbible.core.platform.PlatformBackHandler
 import com.tsungmn.handadeulbible.domain.model.HymnItem
+import com.tsungmn.handadeulbible.ui.components.AdaptiveContentContainer
 import com.tsungmn.handadeulbible.ui.components.ClipChip
 import com.tsungmn.handadeulbible.ui.components.HandadeulButton
 import com.tsungmn.handadeulbible.ui.components.HandadeulButtonVariant
@@ -182,6 +183,13 @@ fun HymnPlaylistDetailScreen(
         )
 
         if (isAddingHymns && playlist != null) {
+            AdaptiveContentContainer(
+                maxWidth = HandadeulSizes.readableMaxWidth,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .horizontalSafeDrawingPadding(),
+            ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 HandadeulTextField(
                     value = pickerQuery,
@@ -192,7 +200,6 @@ fun HymnPlaylistDetailScreen(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalSafeDrawingPadding()
                         .padding(
                             horizontal = HandadeulSpacing.screenHorizontal,
                             vertical = HandadeulSpacing.sm,
@@ -202,7 +209,6 @@ fun HymnPlaylistDetailScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .horizontalSafeDrawingPadding()
                             .padding(horizontal = HandadeulSpacing.screenHorizontal),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -214,16 +220,18 @@ fun HymnPlaylistDetailScreen(
                     }
                 } else {
                     LazyColumn(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .horizontalSafeDrawingPadding(),
+                        modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
                             horizontal = HandadeulSpacing.screenHorizontal,
                             vertical = HandadeulSpacing.xs,
                         ),
                         verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
                     ) {
-                        items(filteredCatalog, key = { it.id }) { hymn ->
+                        items(
+                            items = filteredCatalog,
+                            key = { it.id },
+                            contentType = { "catalog_hymn_picker_row" },
+                        ) { hymn ->
                             val isSelected = hymn.id in playlist.hymnIds
                             Surface(
                                 onClick = { onToggleHymnInPlaylist(playlist.id, hymn.id) },
@@ -299,9 +307,18 @@ fun HymnPlaylistDetailScreen(
                     }
                 }
             }
+            }
             return@Column
         }
 
+        AdaptiveContentContainer(
+            maxWidth = HandadeulSizes.readableMaxWidth,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .horizontalSafeDrawingPadding(),
+        ) {
+        Column(modifier = Modifier.fillMaxSize()) {
         AnimatedVisibility(visible = isRenaming && playlist != null) {
             val submitRename = {
                 if (playlist != null && renameDraft.isNotBlank()) {
@@ -469,15 +486,18 @@ fun HymnPlaylistDetailScreen(
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth()
-                    .horizontalSafeDrawingPadding(),
+                    .fillMaxWidth(),
                 contentPadding = PaddingValues(
                     horizontal = HandadeulSpacing.screenHorizontal,
                     vertical = HandadeulSpacing.xs,
                 ),
                 verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
             ) {
-                items(hymns, key = { it.id }) { hymn ->
+                items(
+                    items = hymns,
+                    key = { it.id },
+                    contentType = { "playlist_hymn_row" },
+                ) { hymn ->
                     var rowMenuExpanded by remember { mutableStateOf(false) }
                     val isCurrent = uiState.currentHymnId == hymn.id && uiState.hasActivePlaybackSession
                     Row(
@@ -563,6 +583,8 @@ fun HymnPlaylistDetailScreen(
                     }
                 }
             }
+        }
+        }
         }
 
         miniPlayerContent()

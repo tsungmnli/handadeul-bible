@@ -1,18 +1,22 @@
 package com.tsungmn.handadeulbible.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.HorizontalDivider
@@ -23,6 +27,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -33,10 +39,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.tsungmn.handadeulbible.ui.theme.HandadeulBorders
 import com.tsungmn.handadeulbible.ui.theme.HandadeulElevation
+import com.tsungmn.handadeulbible.ui.theme.HandadeulMotion
 import com.tsungmn.handadeulbible.ui.theme.HandadeulRadii
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSizes
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSpacing
 import com.tsungmn.handadeulbible.ui.theme.HandadeulTheme
+import com.tsungmn.handadeulbible.ui.theme.handadeulPressScale
 import handadeul_bible.shared.generated.resources.Res
 import handadeul_bible.shared.generated.resources.ic_close
 import handadeul_bible.shared.generated.resources.ic_dark_mode
@@ -67,11 +75,32 @@ fun GlobalMiniPlayer(
     supportsLyricMode: Boolean = false,
     isWithLyrics: Boolean = true,
     onToggleLyricMode: (() -> Unit)? = null,
+    applyNavigationBarPadding: Boolean = false,
 ) {
     AnimatedVisibility(
         visible = visible,
-        enter = slideInVertically { it } + fadeIn(),
-        exit = slideOutVertically { it } + fadeOut(),
+        enter = slideInVertically(
+            animationSpec = tween(
+                durationMillis = HandadeulMotion.DurationStandard,
+                easing = HandadeulMotion.EaseOutStrong,
+            ),
+        ) { it } + fadeIn(
+            animationSpec = tween(
+                durationMillis = HandadeulMotion.DurationFast,
+                easing = HandadeulMotion.EaseOutStrong,
+            ),
+        ),
+        exit = slideOutVertically(
+            animationSpec = tween(
+                durationMillis = HandadeulMotion.DurationFast,
+                easing = HandadeulMotion.EaseOutStrong,
+            ),
+        ) { it } + fadeOut(
+            animationSpec = tween(
+                durationMillis = HandadeulMotion.DurationInstant,
+                easing = HandadeulMotion.EaseOutStrong,
+            ),
+        ),
         modifier = modifier,
     ) {
         val colorScheme = MaterialTheme.colorScheme
@@ -90,6 +119,7 @@ fun GlobalMiniPlayer(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .let { if (applyNavigationBarPadding) it.navigationBarsPadding() else it }
                         .horizontalSafeDrawingPadding()
                         .defaultMinSize(minHeight = HandadeulSizes.miniPlayerHeight)
                         .clickable(role = Role.Button, onClick = onOpenPlayer)
@@ -181,8 +211,17 @@ fun WorshipModeToggle(
     label: String = "예배 모드",
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val containerColor = if (isWorshipMode) colorScheme.primary else colorScheme.surface
-    val contentColor = if (isWorshipMode) colorScheme.onPrimary else colorScheme.onSurfaceVariant
+    val interactionSource = remember { MutableInteractionSource() }
+    val containerColor by animateColorAsState(
+        targetValue = if (isWorshipMode) colorScheme.primary else colorScheme.surface,
+        animationSpec = HandadeulMotion.colorSpec(),
+        label = "worshipToggleContainer",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (isWorshipMode) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
+        animationSpec = HandadeulMotion.colorSpec(),
+        label = "worshipToggleContent",
+    )
     val border = if (!isWorshipMode) {
         BorderStroke(HandadeulBorders.defaultWidth, colorScheme.outlineVariant)
     } else {
@@ -197,10 +236,13 @@ fun WorshipModeToggle(
         border = border,
         tonalElevation = HandadeulElevation.flat,
         shadowElevation = HandadeulElevation.flat,
-        modifier = modifier.semantics {
-            selected = isWorshipMode
-            role = Role.Switch
-        },
+        interactionSource = interactionSource,
+        modifier = modifier
+            .handadeulPressScale(interactionSource = interactionSource)
+            .semantics {
+                selected = isWorshipMode
+                role = Role.Switch
+            },
     ) {
         Row(
             modifier = Modifier.padding(

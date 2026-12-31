@@ -208,7 +208,10 @@ class RecordingViewModel(
     }
 
     fun startNewRecording(languageCode: String = "ko"): Boolean {
-        if (isRecordingInProgress()) return true
+        if (isRecordingInProgress()) {
+            ensureLiveSttRunning(languageCode)
+            return true
+        }
         stopDetailDictationIfActive()
         player.stop()
         val now = nowEpochMs()
@@ -247,6 +250,18 @@ class RecordingViewModel(
             startActiveRecordingSttCollector()
         }
         return started
+    }
+
+    fun ensureLiveSttRunning(languageCode: String = "ko") {
+        if (recorder.state.value.state != RecorderState.RECORDING) return
+        if (!_activeDraft.value.isLiveSttEnabled) return
+        if (activeRecordingSttJob?.isActive != true) {
+            startActiveRecordingSttCollector()
+        }
+        val status = speechEngine.state.value.status
+        if (status == LiveSpeechStatus.ERROR || status == LiveSpeechStatus.IDLE) {
+            speechEngine.start(languageCode = languageCode, startDelayMs = 150L)
+        }
     }
 
     private fun startActiveRecordingSttCollector() {

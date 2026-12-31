@@ -58,12 +58,14 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.text.style.TextOverflow
 import com.tsungmn.handadeulbible.core.platform.PlatformBackHandler
 import com.tsungmn.handadeulbible.domain.model.HymnItem
 import com.tsungmn.handadeulbible.domain.model.HymnPlaylist
 import com.tsungmn.handadeulbible.domain.model.HymnSheetDarkStyle
 import com.tsungmn.handadeulbible.domain.model.HymnSortOption
+import com.tsungmn.handadeulbible.ui.components.AdaptiveContentContainer
 import com.tsungmn.handadeulbible.ui.components.HandadeulButton
 import com.tsungmn.handadeulbible.ui.components.HandadeulButtonVariant
 import com.tsungmn.handadeulbible.ui.components.HandadeulEmptyState
@@ -72,6 +74,7 @@ import com.tsungmn.handadeulbible.ui.components.HandadeulTopBar
 import com.tsungmn.handadeulbible.ui.components.horizontalSafeDrawingPadding
 import com.tsungmn.handadeulbible.ui.theme.HandadeulBorders
 import com.tsungmn.handadeulbible.ui.theme.HandadeulElevation
+import com.tsungmn.handadeulbible.ui.theme.HandadeulMotion
 import com.tsungmn.handadeulbible.ui.theme.HandadeulRadii
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSizes
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSpacing
@@ -218,6 +221,14 @@ fun HymnFavoritesScreen(
                 },
             )
 
+            AdaptiveContentContainer(
+                maxWidth = HandadeulSizes.readableMaxWidth,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .horizontalSafeDrawingPadding(),
+            ) {
+            Column(modifier = Modifier.fillMaxSize()) {
             // 상위 탭: 풀-폭 슬라이딩 세그먼트 컨트롤
             HymnLibrarySegmentedTabs(
                 activeTab = activeTab,
@@ -234,7 +245,6 @@ fun HymnFavoritesScreen(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalSafeDrawingPadding()
                     .padding(
                         start = HandadeulSpacing.screenHorizontal,
                         end = HandadeulSpacing.screenHorizontal,
@@ -247,10 +257,29 @@ fun HymnFavoritesScreen(
                 targetState = activeTab,
                 transitionSpec = {
                     val forward = targetState.ordinal >= initialState.ordinal
-                    (slideInHorizontally { if (forward) it / 4 else -it / 4 } + fadeIn(tween(180)))
-                        .togetherWith(
-                            slideOutHorizontally { if (forward) -it / 4 else it / 4 } + fadeOut(tween(150)),
-                        )
+                    (slideInHorizontally(
+                        animationSpec = tween(
+                            durationMillis = HandadeulMotion.DurationStandard,
+                            easing = HandadeulMotion.EaseOutStrong,
+                        ),
+                    ) { if (forward) it / 4 else -it / 4 } + fadeIn(
+                        animationSpec = tween(
+                            durationMillis = HandadeulMotion.DurationFast,
+                            easing = HandadeulMotion.EaseOutStrong,
+                        ),
+                    )).togetherWith(
+                        slideOutHorizontally(
+                            animationSpec = tween(
+                                durationMillis = HandadeulMotion.DurationFast,
+                                easing = HandadeulMotion.EaseOutStrong,
+                            ),
+                        ) { if (forward) -it / 4 else it / 4 } + fadeOut(
+                            animationSpec = tween(
+                                durationMillis = HandadeulMotion.DurationFast,
+                                easing = HandadeulMotion.EaseOutStrong,
+                            ),
+                        ),
+                    )
                 },
                 label = "hymnLibraryTabContent",
                 modifier = Modifier.weight(1f),
@@ -384,7 +413,11 @@ fun HymnFavoritesScreen(
                                     horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
                                     contentPadding = PaddingValues(end = HandadeulSpacing.xs),
                                 ) {
-                                    items(HymnSortOption.entries, key = { it.name }) { option ->
+                                    items(
+                                        items = HymnSortOption.entries,
+                                        key = { it.name },
+                                        contentType = { "sort_chip" },
+                                    ) { option ->
                                         val isSelected = uiState.favoritesSort == option
                                         Surface(
                                             onClick = { onSelectSort(option) },
@@ -451,16 +484,18 @@ fun HymnFavoritesScreen(
                             }
                         } else {
                             LazyColumn(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .horizontalSafeDrawingPadding(),
+                                modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(
                                     horizontal = HandadeulSpacing.screenHorizontal,
                                     vertical = HandadeulSpacing.xs,
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
                             ) {
-                                items(favorites, key = { it.id }) { hymn ->
+                                items(
+                                    items = favorites,
+                                    key = { it.id },
+                                    contentType = { "favorite_hymn_row" },
+                                ) { hymn ->
                                     FavoriteHymnRow(
                                         hymn = hymn,
                                         isDarkTheme = isDarkTheme,
@@ -517,16 +552,18 @@ fun HymnFavoritesScreen(
                                     ),
                             )
                             LazyColumn(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .horizontalSafeDrawingPadding(),
+                                modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(
                                     horizontal = HandadeulSpacing.screenHorizontal,
                                     vertical = HandadeulSpacing.xs,
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
                             ) {
-                                items(uiState.playlists, key = { it.id }) { playlist ->
+                                items(
+                                    items = uiState.playlists,
+                                    key = { it.id },
+                                    contentType = { "playlist_library_row" },
+                                ) { playlist ->
                                     val firstHymn = playlist.hymnIds.firstOrNull()?.let { id ->
                                         uiState.allHymns.firstOrNull { it.id == id }
                                     }
@@ -543,6 +580,8 @@ fun HymnFavoritesScreen(
                         }
                     }
                 }
+            }
+            }
             }
 
             miniPlayerContent()
@@ -596,14 +635,14 @@ private fun HymnLibrarySegmentedTabs(
                 },
                 animationSpec = spring(
                     dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMediumLow,
+                    stiffness = Spring.StiffnessMedium,
                 ),
                 label = "hymnLibraryTabThumbOffset",
             )
 
             Box(
                 modifier = Modifier
-                    .offset(x = thumbOffset)
+                    .offset { IntOffset(thumbOffset.roundToPx(), 0) }
                     .width(segmentWidth)
                     .height(HandadeulSizes.utilityBarPillHeight)
                     .clip(RoundedCornerShape(HandadeulRadii.sm))
@@ -623,7 +662,7 @@ private fun HymnLibrarySegmentedTabs(
                     val isSelected = activeTab == tab
                     val labelColor by animateColorAsState(
                         targetValue = if (isSelected) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
-                        animationSpec = tween(durationMillis = 180),
+                        animationSpec = HandadeulMotion.colorSpec(),
                         label = "hymnLibraryTabLabelColor",
                     )
                     Box(

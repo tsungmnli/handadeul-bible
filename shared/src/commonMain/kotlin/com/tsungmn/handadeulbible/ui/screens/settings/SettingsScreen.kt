@@ -57,6 +57,7 @@ import com.tsungmn.handadeulbible.domain.model.LanguageInfo
 import com.tsungmn.handadeulbible.domain.model.TranslationInfo
 import com.tsungmn.handadeulbible.domain.sync.CloudSyncProvider
 import com.tsungmn.handadeulbible.domain.sync.CloudSyncUiState
+import com.tsungmn.handadeulbible.ui.components.AdaptiveContentContainer
 import com.tsungmn.handadeulbible.ui.components.ClipChip
 import com.tsungmn.handadeulbible.ui.components.HandadeulBottomSheet
 import com.tsungmn.handadeulbible.ui.components.HandadeulButton
@@ -70,6 +71,7 @@ import com.tsungmn.handadeulbible.ui.components.horizontalSafeDrawingPadding
 import com.tsungmn.handadeulbible.ui.navigation.HandadeulThemeMode
 import com.tsungmn.handadeulbible.ui.theme.HandadeulBorders
 import com.tsungmn.handadeulbible.ui.theme.HandadeulElevation
+import com.tsungmn.handadeulbible.ui.theme.HandadeulMotion
 import com.tsungmn.handadeulbible.ui.theme.HandadeulRadii
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSizes
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSpacing
@@ -174,10 +176,16 @@ fun SettingsScreen(
             onNavigateBack = onNavigateBack,
         )
 
+        AdaptiveContentContainer(
+            maxWidth = HandadeulSizes.readableMaxWidth,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .horizontalSafeDrawingPadding(),
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .horizontalSafeDrawingPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(
                     start = HandadeulSpacing.screenHorizontal,
@@ -242,7 +250,11 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        items(fontScaleOptions, key = { it.first }) { (label, scale) ->
+                        items(
+                            items = fontScaleOptions,
+                            key = { it.first },
+                            contentType = { "font_scale_chip" },
+                        ) { (label, scale) ->
                             ClipChip(
                                 text = label,
                                 selected = baseScriptureScale == scale,
@@ -388,7 +400,11 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        items(availableLanguages, key = { it.code }) { lang ->
+                        items(
+                            items = availableLanguages,
+                            key = { it.code },
+                            contentType = { "language_chip" },
+                        ) { lang ->
                             ClipChip(
                                 text = lang.nativeName,
                                 selected = uiLanguageCode == lang.code,
@@ -525,8 +541,28 @@ fun SettingsScreen(
 
                     AnimatedVisibility(
                         visible = isCloudConnectExpanded,
-                        enter = expandVertically(tween(220)) + fadeIn(tween(180)),
-                        exit = shrinkVertically(tween(200)) + fadeOut(tween(150)),
+                        enter = expandVertically(
+                            animationSpec = tween(
+                                durationMillis = HandadeulMotion.DurationStandard,
+                                easing = HandadeulMotion.EaseOutStrong,
+                            ),
+                        ) + fadeIn(
+                            animationSpec = tween(
+                                durationMillis = HandadeulMotion.DurationFast,
+                                easing = HandadeulMotion.EaseOutStrong,
+                            ),
+                        ),
+                        exit = shrinkVertically(
+                            animationSpec = tween(
+                                durationMillis = HandadeulMotion.DurationFast,
+                                easing = HandadeulMotion.EaseOutStrong,
+                            ),
+                        ) + fadeOut(
+                            animationSpec = tween(
+                                durationMillis = HandadeulMotion.DurationFast,
+                                easing = HandadeulMotion.EaseOutStrong,
+                            ),
+                        ),
                     ) {
                         val submitSignIn = {
                             val cleanEmail = syncEmailDraft.trim()
@@ -714,8 +750,28 @@ fun SettingsScreen(
 
                 AnimatedVisibility(
                     visible = isRestoreExpanded,
-                    enter = expandVertically(tween(220)) + fadeIn(tween(180)),
-                    exit = shrinkVertically(tween(200)) + fadeOut(tween(150)),
+                    enter = expandVertically(
+                        animationSpec = tween(
+                            durationMillis = HandadeulMotion.DurationStandard,
+                            easing = HandadeulMotion.EaseOutStrong,
+                        ),
+                    ) + fadeIn(
+                        animationSpec = tween(
+                            durationMillis = HandadeulMotion.DurationFast,
+                            easing = HandadeulMotion.EaseOutStrong,
+                        ),
+                    ),
+                    exit = shrinkVertically(
+                        animationSpec = tween(
+                            durationMillis = HandadeulMotion.DurationFast,
+                            easing = HandadeulMotion.EaseOutStrong,
+                        ),
+                    ) + fadeOut(
+                        animationSpec = tween(
+                            durationMillis = HandadeulMotion.DurationFast,
+                            easing = HandadeulMotion.EaseOutStrong,
+                        ),
+                    ),
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -818,6 +874,7 @@ fun SettingsScreen(
                     }
                 }
             }
+        }
         }
     }
 

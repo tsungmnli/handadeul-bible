@@ -28,6 +28,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -421,7 +422,14 @@ object HandadeulSizes {
     val splitDividerTouchSize: Dp = 20.dp
     val splitDividerGripLength: Dp = 36.dp
     val splitDividerGripThickness: Dp = 4.dp
-    val splitWideLayoutBreakpoint: Dp = 600.dp
+    val adaptiveWideBreakpoint: Dp = 600.dp
+    val adaptiveExpandedBreakpoint: Dp = 840.dp
+    val navigationRailWidth: Dp = 80.dp
+    val readableMaxWidth: Dp = 720.dp
+    val dashboardMaxWidth: Dp = 1040.dp
+    val railItemIndicatorWidth: Dp = 56.dp
+    val railItemIndicatorHeight: Dp = 32.dp
+    val splitWideLayoutBreakpoint: Dp = adaptiveWideBreakpoint
     val memoToolbarHeight: Dp = 54.dp
     val memoTextMinHeight: Dp = 140.dp
     val drawingCanvasHeight: Dp = 280.dp
@@ -432,7 +440,7 @@ object HandadeulSizes {
     val splitPartnerDotSize: Dp = 5.dp
     val compactTopBarHeight: Dp = 52.dp
     val landscapeSearchRailWidth: Dp = 112.dp
-    val landscapeSearchBreakpoint: Dp = 600.dp
+    val landscapeSearchBreakpoint: Dp = adaptiveWideBreakpoint
     val sheetTwoColumnBreakpoint: Dp = 480.dp
     val tabCloseIconSize: Dp = 14.dp
     val tabMenuMinWidth: Dp = 180.dp
@@ -706,12 +714,15 @@ enum class HandadeulScriptType {
  * UI 전용 Pretendard FontFamily (Light 300, Regular 400, Medium 500, Bold 700)
  */
 @Composable
-fun rememberHandadeulUiFontFamily(): FontFamily = FontFamily(
-    Font(resource = Res.font.pretendard_light, weight = FontWeight.Light),
-    Font(resource = Res.font.pretendard_regular, weight = FontWeight.Normal),
-    Font(resource = Res.font.pretendard_medium, weight = FontWeight.Medium),
-    Font(resource = Res.font.pretendard_bold, weight = FontWeight.Bold),
-)
+fun rememberHandadeulUiFontFamily(): FontFamily {
+    val light = Font(resource = Res.font.pretendard_light, weight = FontWeight.Light)
+    val regular = Font(resource = Res.font.pretendard_regular, weight = FontWeight.Normal)
+    val medium = Font(resource = Res.font.pretendard_medium, weight = FontWeight.Medium)
+    val bold = Font(resource = Res.font.pretendard_bold, weight = FontWeight.Bold)
+    return remember(light, regular, medium, bold) {
+        FontFamily(light, regular, medium, bold)
+    }
+}
 
 /**
  * 성경 본문·부록 예전 전용 Noto Serif FontFamily
@@ -722,16 +733,15 @@ fun rememberHandadeulUiFontFamily(): FontFamily = FontFamily(
 @Composable
 fun rememberHandadeulScriptureFontFamily(
     scriptType: HandadeulScriptType = HandadeulScriptType.HANGUL,
-): FontFamily = when (scriptType) {
-    HandadeulScriptType.HANGUL -> FontFamily(
-        Font(resource = Res.font.noto_serif_kr_regular, weight = FontWeight.Normal),
-    )
-    HandadeulScriptType.LATIN_CYRILLIC -> FontFamily(
-        Font(resource = Res.font.noto_serif_regular, weight = FontWeight.Normal),
-    )
-    HandadeulScriptType.CJK -> FontFamily(
-        Font(resource = Res.font.noto_serif_kr_regular, weight = FontWeight.Normal),
-    )
+): FontFamily {
+    val font = when (scriptType) {
+        HandadeulScriptType.HANGUL -> Font(resource = Res.font.noto_serif_kr_regular, weight = FontWeight.Normal)
+        HandadeulScriptType.LATIN_CYRILLIC -> Font(resource = Res.font.noto_serif_regular, weight = FontWeight.Normal)
+        HandadeulScriptType.CJK -> Font(resource = Res.font.noto_serif_kr_regular, weight = FontWeight.Normal)
+    }
+    return remember(scriptType, font) {
+        FontFamily(font)
+    }
 }
 
 @Composable
@@ -744,11 +754,15 @@ fun HandadeulTheme(
 ) {
     val colorScheme = if (darkTheme) HandadeulDarkColorScheme else HandadeulLightColorScheme
     val extendedColors = if (darkTheme) DarkHandadeulExtendedColors else LightHandadeulExtendedColors
-    val typography = handadeulTypography(uiFontFamily = uiFontFamily)
-    val scriptureTypography = handadeulScriptureTypography(
-        uiFontFamily = uiFontFamily,
-        scriptureFontFamily = scriptureFontFamily,
-    )
+    val typography = remember(uiFontFamily) {
+        handadeulTypography(uiFontFamily = uiFontFamily)
+    }
+    val scriptureTypography = remember(uiFontFamily, scriptureFontFamily) {
+        handadeulScriptureTypography(
+            uiFontFamily = uiFontFamily,
+            scriptureFontFamily = scriptureFontFamily,
+        )
+    }
 
     CompositionLocalProvider(
         LocalHandadeulColors provides extendedColors,

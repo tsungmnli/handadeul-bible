@@ -1,10 +1,13 @@
 package com.tsungmn.handadeulbible.ui.screens.home
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,26 +40,31 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import com.tsungmn.handadeulbible.domain.model.DailyVerse
 import com.tsungmn.handadeulbible.domain.model.HomeDashboardData
 import com.tsungmn.handadeulbible.domain.model.HomeShortcutCounts
 import com.tsungmn.handadeulbible.domain.model.WorshipType
 import com.tsungmn.handadeulbible.domain.model.ReadingPlanSummary
 import com.tsungmn.handadeulbible.domain.model.RecentSermonSummary
+import com.tsungmn.handadeulbible.ui.components.AdaptiveContentContainer
 import com.tsungmn.handadeulbible.ui.components.FiveStepProgressBar
 import com.tsungmn.handadeulbible.ui.components.HandadeulErrorState
 import com.tsungmn.handadeulbible.ui.components.HandadeulSkeletonCard
 import com.tsungmn.handadeulbible.ui.components.HandadeulSkeletonLine
 import com.tsungmn.handadeulbible.ui.components.HandadeulTopBar
+import com.tsungmn.handadeulbible.ui.components.LocalBottomChromeInset
 import com.tsungmn.handadeulbible.ui.components.LocalMiniPlayerInset
 import com.tsungmn.handadeulbible.ui.components.horizontalSafeDrawingPadding
 import com.tsungmn.handadeulbible.ui.theme.HandadeulBorders
 import com.tsungmn.handadeulbible.ui.theme.HandadeulElevation
+import com.tsungmn.handadeulbible.ui.theme.HandadeulMotion
 import com.tsungmn.handadeulbible.ui.theme.HandadeulRadii
 import com.tsungmn.handadeulbible.ui.theme.HandadeulScriptType
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSizes
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSpacing
 import com.tsungmn.handadeulbible.ui.theme.HandadeulTheme
+import com.tsungmn.handadeulbible.ui.theme.handadeulPressScale
 import com.tsungmn.handadeulbible.ui.theme.rememberHandadeulScriptureFontFamily
 import handadeul_bible.shared.generated.resources.Res
 import handadeul_bible.shared.generated.resources.ic_bookmark
@@ -119,64 +128,123 @@ fun HomeScreen(
         )
 
         val miniPlayerInset = LocalMiniPlayerInset.current
+        val bottomChromeInset = LocalBottomChromeInset.current
 
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .horizontalSafeDrawingPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = HandadeulSizes.bottomBarHeight + HandadeulSpacing.xl + navBarBottom + miniPlayerInset),
+                .horizontalSafeDrawingPadding(),
         ) {
-            when (uiState) {
-                is HomeUiState.Loading -> HomeLoadingContent()
-                is HomeUiState.Error -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                horizontal = HandadeulSpacing.screenHorizontal,
-                                vertical = HandadeulSpacing.xl,
-                            ),
-                    ) {
-                        HandadeulErrorState(
-                            title = "홈 화면을 불러오지 못했어요",
-                            description = uiState.message,
-                            onRetry = onRetry,
-                        )
-                    }
-                }
-                is HomeUiState.Success -> {
-                    val data = uiState.data
-                    Spacer(modifier = Modifier.height(HandadeulSpacing.md))
-                    DailyVerseEditorialSection(
-                        dailyVerse = data.dailyVerse,
-                        scriptureScale = scriptureScale,
-                        onOpenVerse = { onOpenDailyVerse(data.dailyVerse) },
-                        onShareVerse = { onShareDailyVerse(data.dailyVerse) },
-                    )
-                    Spacer(modifier = Modifier.height(HandadeulSizes.homeSectionGap))
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = HandadeulSpacing.screenHorizontal),
-                        verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
-                    ) {
-                        HomeReadingPlanBanner(
-                            readingPlan = data.readingPlan,
-                            onClick = onOpenReadingPlan,
-                        )
-                        HomeRecordingCard(
-                            recentSermon = data.recentSermon,
-                            onStartRecording = onStartRecording,
-                            onOpenRecentSermon = onOpenRecentSermon,
-                        )
-                        HomeBibleShortcutsCard(
-                            counts = data.shortcutCounts,
-                            onOpenSearchHistory = onOpenSearchHistory,
-                            onOpenMemos = onOpenMemos,
-                            onOpenBookmarks = onOpenBookmarks,
-                            onOpenAppendix = onOpenAppendix,
-                        )
+            val isWideLayout = maxWidth >= HandadeulSizes.adaptiveWideBreakpoint
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = bottomChromeInset + HandadeulSpacing.xl + navBarBottom + miniPlayerInset),
+            ) {
+                AdaptiveContentContainer(maxWidth = HandadeulSizes.dashboardMaxWidth) {
+                    when (uiState) {
+                        is HomeUiState.Loading -> HomeLoadingContent()
+                        is HomeUiState.Error -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        horizontal = HandadeulSpacing.screenHorizontal,
+                                        vertical = HandadeulSpacing.xl,
+                                    ),
+                            ) {
+                                HandadeulErrorState(
+                                    title = "홈 화면을 불러오지 못했어요",
+                                    description = uiState.message,
+                                    onRetry = onRetry,
+                                )
+                            }
+                        }
+                        is HomeUiState.Success -> {
+                            val data = uiState.data
+                            if (isWideLayout) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(
+                                            horizontal = HandadeulSpacing.screenHorizontal,
+                                            vertical = HandadeulSpacing.md,
+                                        ),
+                                    horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.lg),
+                                    verticalAlignment = Alignment.Top,
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.lg),
+                                    ) {
+                                        DailyVerseEditorialSection(
+                                            dailyVerse = data.dailyVerse,
+                                            scriptureScale = scriptureScale,
+                                            onOpenVerse = { onOpenDailyVerse(data.dailyVerse) },
+                                            onShareVerse = { onShareDailyVerse(data.dailyVerse) },
+                                            horizontalPadding = HandadeulSpacing.xs,
+                                        )
+                                        HomeBibleShortcutsCard(
+                                            counts = data.shortcutCounts,
+                                            onOpenSearchHistory = onOpenSearchHistory,
+                                            onOpenMemos = onOpenMemos,
+                                            onOpenBookmarks = onOpenBookmarks,
+                                            onOpenAppendix = onOpenAppendix,
+                                        )
+                                    }
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
+                                    ) {
+                                        HomeReadingPlanBanner(
+                                            readingPlan = data.readingPlan,
+                                            onClick = onOpenReadingPlan,
+                                        )
+                                        HomeRecordingCard(
+                                            recentSermon = data.recentSermon,
+                                            onStartRecording = onStartRecording,
+                                            onOpenRecentSermon = onOpenRecentSermon,
+                                        )
+                                    }
+                                }
+                            } else {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Spacer(modifier = Modifier.height(HandadeulSpacing.md))
+                                    DailyVerseEditorialSection(
+                                        dailyVerse = data.dailyVerse,
+                                        scriptureScale = scriptureScale,
+                                        onOpenVerse = { onOpenDailyVerse(data.dailyVerse) },
+                                        onShareVerse = { onShareDailyVerse(data.dailyVerse) },
+                                    )
+                                    Spacer(modifier = Modifier.height(HandadeulSizes.homeSectionGap))
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = HandadeulSpacing.screenHorizontal),
+                                        verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
+                                    ) {
+                                        HomeReadingPlanBanner(
+                                            readingPlan = data.readingPlan,
+                                            onClick = onOpenReadingPlan,
+                                        )
+                                        HomeRecordingCard(
+                                            recentSermon = data.recentSermon,
+                                            onStartRecording = onStartRecording,
+                                            onOpenRecentSermon = onOpenRecentSermon,
+                                        )
+                                        HomeBibleShortcutsCard(
+                                            counts = data.shortcutCounts,
+                                            onOpenSearchHistory = onOpenSearchHistory,
+                                            onOpenMemos = onOpenMemos,
+                                            onOpenBookmarks = onOpenBookmarks,
+                                            onOpenAppendix = onOpenAppendix,
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -193,6 +261,7 @@ private fun DailyVerseEditorialSection(
     scriptureScale: Float,
     onOpenVerse: () -> Unit,
     onShareVerse: () -> Unit = {},
+    horizontalPadding: Dp = HandadeulSpacing.overlayHorizontal,
 ) {
     val scriptType = when (dailyVerse.languageCode) {
         "mn", "en" -> HandadeulScriptType.LATIN_CYRILLIC
@@ -206,7 +275,7 @@ private fun DailyVerseEditorialSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = HandadeulSpacing.overlayHorizontal),
+            .padding(horizontal = horizontalPadding),
         verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
     ) {
         Text(
@@ -251,11 +320,18 @@ private fun DailyVerseEditorialSection(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                val openVerseInteractionSource = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
+                        .handadeulPressScale(interactionSource = openVerseInteractionSource)
                         .defaultMinSize(minHeight = HandadeulSizes.minTouchTarget)
                         .clip(RoundedCornerShape(HandadeulRadii.sm))
-                        .clickable(role = Role.Button, onClick = onOpenVerse)
+                        .clickable(
+                            interactionSource = openVerseInteractionSource,
+                            indication = LocalIndication.current,
+                            role = Role.Button,
+                            onClick = onOpenVerse,
+                        )
                         .padding(horizontal = HandadeulSpacing.xs),
                     contentAlignment = Alignment.CenterEnd,
                 ) {
@@ -280,10 +356,16 @@ private fun HomeReadingPlanBanner(
     onClick: () -> Unit,
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val interactionSource = remember { MutableInteractionSource() }
 
     Surface(
         onClick = onClick,
+        interactionSource = interactionSource,
         modifier = Modifier
+            .handadeulPressScale(
+                interactionSource = interactionSource,
+                targetScale = HandadeulMotion.PressScaleSubtle,
+            )
             .fillMaxWidth()
             .defaultMinSize(minHeight = HandadeulSizes.homeBannerMinHeight),
         shape = RoundedCornerShape(HandadeulRadii.lg),
@@ -316,7 +398,7 @@ private fun HomeReadingPlanBanner(
                     )
                 }
                 Spacer(modifier = Modifier.height(HandadeulSpacing.xxs))
-                HomePillBadge(text = "통독 도전할께요")
+                HomePillBadge(text = "통독 도전할게요")
             } else {
                 val percent = (readingPlan.progressFraction * 100f).roundToInt()
                 Row(
@@ -449,14 +531,18 @@ private fun HomeRecordingCard(
                     )
                 }
 
+                val micInteractionSource = remember { MutableInteractionSource() }
                 Surface(
                     onClick = onStartRecording,
+                    interactionSource = micInteractionSource,
                     shape = CircleShape,
                     color = extendedColors.recordingAccent,
                     contentColor = colorScheme.onError,
                     tonalElevation = HandadeulElevation.flat,
                     shadowElevation = HandadeulElevation.flat,
-                    modifier = Modifier.size(HandadeulSizes.homeMicButtonSize),
+                    modifier = Modifier
+                        .handadeulPressScale(interactionSource = micInteractionSource)
+                        .size(HandadeulSizes.homeMicButtonSize),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -470,9 +556,16 @@ private fun HomeRecordingCard(
             }
 
             if (recentSermon != null) {
+                val sermonInteractionSource = remember { MutableInteractionSource() }
                 Surface(
                     onClick = { onOpenRecentSermon(recentSermon.id) },
-                    modifier = Modifier.fillMaxWidth(),
+                    interactionSource = sermonInteractionSource,
+                    modifier = Modifier
+                        .handadeulPressScale(
+                            interactionSource = sermonInteractionSource,
+                            targetScale = HandadeulMotion.PressScaleSubtle,
+                        )
+                        .fillMaxWidth(),
                     shape = RoundedCornerShape(HandadeulRadii.md),
                     color = colorScheme.surface,
                     border = BorderStroke(HandadeulBorders.defaultWidth, extendedColors.divider),
@@ -612,12 +705,19 @@ private fun ShortcutIconItem(
     modifier: Modifier = Modifier,
     count: Int = 0,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     Column(
         modifier = modifier
+            .handadeulPressScale(interactionSource = interactionSource)
             .widthIn(min = HandadeulSizes.homeShortcutItemWidth)
             .defaultMinSize(minHeight = HandadeulSizes.minTouchTarget)
             .clip(RoundedCornerShape(HandadeulRadii.md))
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClick = onClick,
+            )
             .padding(vertical = HandadeulSpacing.sm),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),

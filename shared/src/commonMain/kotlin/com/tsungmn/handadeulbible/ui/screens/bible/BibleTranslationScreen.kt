@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.tsungmn.handadeulbible.core.platform.PlatformBackHandler
 import com.tsungmn.handadeulbible.domain.model.TranslationInfo
+import com.tsungmn.handadeulbible.ui.components.AdaptiveContentContainer
 import com.tsungmn.handadeulbible.ui.components.BibleTranslationOptionButton
 import com.tsungmn.handadeulbible.ui.components.BibleTranslationOrder
 import com.tsungmn.handadeulbible.ui.components.ClipChip
@@ -172,11 +173,15 @@ fun BibleTranslationScreen(
             },
         )
 
-        Column(
+        AdaptiveContentContainer(
+            maxWidth = HandadeulSizes.readableMaxWidth,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .horizontalSafeDrawingPadding(),
+        ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
         ) {
             AnimatedVisibility(visible = showHelp) {
             TranslationHelpBanner(
@@ -257,14 +262,18 @@ fun BibleTranslationScreen(
                 ),
                 horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
             ) {
-                item(key = "filter_all") {
+                item(key = "filter_all", contentType = "language_filter_chip") {
                     ClipChip(
                         text = "전체",
                         selected = selectedLanguageFilter == null,
                         onClick = { selectedLanguageFilter = null },
                     )
                 }
-                items(orderedLanguageCodes, key = { "filter_$it" }) { code ->
+                items(
+                    items = orderedLanguageCodes,
+                    key = { "filter_$it" },
+                    contentType = { "language_filter_chip" },
+                ) { code ->
                     ClipChip(
                         text = languageChipLabel(code),
                         selected = selectedLanguageFilter == code,
@@ -286,7 +295,11 @@ fun BibleTranslationScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.md),
         ) {
-            items(groupedTranslations, key = { "section_${it.first}" }) { (langCode, groupItems) ->
+            items(
+                items = groupedTranslations,
+                key = { "section_${it.first}" },
+                contentType = { "translation_group" },
+            ) { (langCode, groupItems) ->
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
@@ -327,27 +340,34 @@ fun BibleTranslationScreen(
         }
 
         }
+        }
 
         HorizontalDivider(
             thickness = HandadeulBorders.defaultWidth,
             color = HandadeulTheme.colors.divider,
         )
-        Box(
+        AdaptiveContentContainer(
+            maxWidth = HandadeulSizes.readableMaxWidth,
             modifier = Modifier
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.background)
                 .horizontalSafeDrawingPadding()
-                .navigationBarsPadding()
-                .padding(
-                    horizontal = HandadeulSpacing.screenHorizontal,
-                    vertical = HandadeulSpacing.md,
-                ),
+                .navigationBarsPadding(),
         ) {
-            HandadeulButton(
-                text = "완료",
-                onClick = onNavigateBack,
-                variant = HandadeulButtonVariant.Confirm,
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = HandadeulSpacing.screenHorizontal,
+                        vertical = HandadeulSpacing.md,
+                    ),
+            ) {
+                HandadeulButton(
+                    text = "완료",
+                    onClick = onNavigateBack,
+                    variant = HandadeulButtonVariant.Confirm,
+                )
+            }
         }
     }
 }

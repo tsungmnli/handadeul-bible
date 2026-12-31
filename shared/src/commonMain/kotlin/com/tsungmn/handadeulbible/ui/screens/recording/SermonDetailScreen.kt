@@ -15,6 +15,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -87,6 +88,7 @@ import com.tsungmn.handadeulbible.domain.model.formatDurationMs
 import com.tsungmn.handadeulbible.domain.sermon.SuggestedSermonPassage
 import com.tsungmn.handadeulbible.domain.sync.SmallGroupShareFormatter
 import com.tsungmn.handadeulbible.domain.sync.SmallGroupShareOptions
+import com.tsungmn.handadeulbible.ui.components.AdaptiveContentContainer
 import com.tsungmn.handadeulbible.ui.components.ClipChip
 import com.tsungmn.handadeulbible.ui.components.HandadeulBottomSheet
 import com.tsungmn.handadeulbible.ui.components.HandadeulButton
@@ -101,6 +103,7 @@ import com.tsungmn.handadeulbible.ui.components.bottomSystemOrImePadding
 import com.tsungmn.handadeulbible.ui.components.horizontalSafeDrawingPadding
 import com.tsungmn.handadeulbible.ui.theme.HandadeulBorders
 import com.tsungmn.handadeulbible.ui.theme.HandadeulElevation
+import com.tsungmn.handadeulbible.ui.theme.HandadeulMotion
 import com.tsungmn.handadeulbible.ui.theme.HandadeulRadii
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSizes
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSpacing
@@ -181,13 +184,16 @@ fun SermonDetailScreen(
     var prayerDraft by remember(sermon?.id) { mutableStateOf(sermon?.prayerRequest.orEmpty()) }
     val detailSnackbarMessage = successState?.snackbarMessage
     val scrollState = rememberScrollState()
+    val leftPaneScrollState = rememberScrollState()
+    var isWideLayout by remember { mutableStateOf(false) }
     var heroPlayerBottomPx by remember(sermon?.id) { mutableIntStateOf(0) }
     val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val showCompactPlayer by remember(successState != null, isImeVisible) {
         derivedStateOf {
+            val activeScrollValue = if (isWideLayout) leftPaneScrollState.value else scrollState.value
             successState != null &&
                 heroPlayerBottomPx > 0 &&
-                scrollState.value >= heroPlayerBottomPx &&
+                activeScrollValue >= heroPlayerBottomPx &&
                 !isImeVisible
         }
     }
@@ -425,18 +431,7 @@ fun SermonDetailScreen(
                     detail.sermon.durationMs.coerceAtLeast(1L)
                 }
 
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .horizontalSafeDrawingPadding()
-                        .verticalScroll(scrollState)
-                        .padding(
-                            horizontal = HandadeulSpacing.screenHorizontal,
-                            vertical = HandadeulSpacing.md,
-                        ),
-                    verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.lg),
-                ) {
+                val audioPlayerCard: @Composable () -> Unit = {
                     // 1. 오디오 플레이어 히어로 카드
                     Surface(
                         modifier = Modifier
@@ -608,7 +603,9 @@ fun SermonDetailScreen(
                             }
                         }
                     }
+                }
 
+                val connectedPassagesSection: @Composable () -> Unit = {
                     // 2. 연결 본문 구절 (헤더 외부 배치 + 분할 클릭 존 칩)
                     Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm)) {
                         SermonSectionHeader(
@@ -788,8 +785,28 @@ fun SermonDetailScreen(
                             }
                             AnimatedVisibility(
                                 visible = uiState.suggestedPassages.isNotEmpty(),
-                                enter = expandVertically() + fadeIn(),
-                                exit = shrinkVertically() + fadeOut(),
+                                enter = expandVertically(
+                                    animationSpec = tween(
+                                        durationMillis = HandadeulMotion.DurationStandard,
+                                        easing = HandadeulMotion.EaseOutStrong,
+                                    ),
+                                ) + fadeIn(
+                                    animationSpec = tween(
+                                        durationMillis = HandadeulMotion.DurationFast,
+                                        easing = HandadeulMotion.EaseOutStrong,
+                                    ),
+                                ),
+                                exit = shrinkVertically(
+                                    animationSpec = tween(
+                                        durationMillis = HandadeulMotion.DurationFast,
+                                        easing = HandadeulMotion.EaseOutStrong,
+                                    ),
+                                ) + fadeOut(
+                                    animationSpec = tween(
+                                        durationMillis = HandadeulMotion.DurationFast,
+                                        easing = HandadeulMotion.EaseOutStrong,
+                                    ),
+                                ),
                             ) {
                                 Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs)) {
                                     Text(
@@ -805,7 +822,11 @@ fun SermonDetailScreen(
                                             horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            items(uiState.suggestedPassages, key = { it.displayLabel }) { suggestion ->
+                                            items(
+                                                items = uiState.suggestedPassages,
+                                                key = { it.displayLabel },
+                                                contentType = { "suggested_passage_chip" },
+                                            ) { suggestion ->
                                                 SuggestedPassageChip(
                                                     label = suggestion.displayLabel,
                                                     onClick = { onAcceptSuggestedPassage(suggestion) },
@@ -817,7 +838,9 @@ fun SermonDetailScreen(
                             }
                         }
                     }
+                }
 
+                val timestampsSection: @Composable () -> Unit = {
                     // 3. 타임스탬프 메모 (컴팩트 14sp 인라인 컴포저 + 구분선 리스트)
                     Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm)) {
                         SermonSectionHeader(
@@ -907,7 +930,9 @@ fun SermonDetailScreen(
                             }
                         }
                     }
+                }
 
+                val reflectionNotesSection: @Composable () -> Unit = {
                     // 4. 말씀 묵상 · 구역 나눔 (단일 통합 카드 + 자동 저장 표시)
                     Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm)) {
                         SermonSectionHeader(
@@ -1010,7 +1035,9 @@ fun SermonDetailScreen(
                             }
                         }
                     }
+                }
 
+                val transcriptSection: @Composable () -> Unit = {
                     // 5. Phase 5.3: 설교 전사 (실시간 받아쓰기 · 문단 타임스탬프 점프 · 전사 내 검색)
                     SermonTranscriptSection(
                         sermonId = detail.sermon.id,
@@ -1032,9 +1059,77 @@ fun SermonDetailScreen(
                         },
                         isAudioPlaying = isThisPlaying,
                     )
+                }
 
-                    if (!isImeVisible) {
-                        Spacer(modifier = Modifier.height(HandadeulSizes.miniPlayerHeight))
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .horizontalSafeDrawingPadding(),
+                ) {
+                    val isWideDetail = maxWidth >= HandadeulSizes.adaptiveWideBreakpoint
+                    LaunchedEffect(isWideDetail) {
+                        isWideLayout = isWideDetail
+                    }
+                    if (isWideDetail) {
+                        AdaptiveContentContainer(
+                            maxWidth = HandadeulSizes.dashboardMaxWidth,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(
+                                        horizontal = HandadeulSpacing.screenHorizontal,
+                                        vertical = HandadeulSpacing.md,
+                                    ),
+                                horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.lg),
+                            ) {
+                                // 좌측 0.45f: 오디오 플레이어 + 연결 본문 + 타임스탬프 메모
+                                Column(
+                                    modifier = Modifier
+                                        .weight(0.45f)
+                                        .fillMaxHeight()
+                                        .verticalScroll(leftPaneScrollState),
+                                    verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.lg),
+                                ) {
+                                    audioPlayerCard()
+                                    connectedPassagesSection()
+                                    timestampsSection()
+                                }
+                                // 우측 0.55f: 설교 전사 + 말씀 묵상/구역 나눔
+                                Column(
+                                    modifier = Modifier
+                                        .weight(0.55f)
+                                        .fillMaxHeight()
+                                        .verticalScroll(rememberScrollState()),
+                                    verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.lg),
+                                ) {
+                                    transcriptSection()
+                                    reflectionNotesSection()
+                                }
+                            }
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(scrollState)
+                                .padding(
+                                    horizontal = HandadeulSpacing.screenHorizontal,
+                                    vertical = HandadeulSpacing.md,
+                                ),
+                            verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.lg),
+                        ) {
+                            audioPlayerCard()
+                            connectedPassagesSection()
+                            timestampsSection()
+                            reflectionNotesSection()
+                            transcriptSection()
+                            if (!isImeVisible) {
+                                Spacer(modifier = Modifier.height(HandadeulSizes.miniPlayerHeight))
+                            }
+                        }
                     }
                 }
 
@@ -1141,7 +1236,11 @@ fun SermonDetailScreen(
                                         horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        items(uiState.recentSpeakers, key = { it }) { name ->
+                                        items(
+                                            items = uiState.recentSpeakers,
+                                            key = { it },
+                                            contentType = { "recent_speaker_chip" },
+                                        ) { name ->
                                             ClipChip(
                                                 text = name,
                                                 selected = editSpeaker == name,
@@ -1334,8 +1433,28 @@ fun SermonDetailScreen(
             )
             AnimatedVisibility(
                 visible = showCompactPlayer && successState != null,
-                enter = slideInVertically(tween(200)) { it } + fadeIn(tween(180)),
-                exit = slideOutVertically(tween(160)) { it } + fadeOut(tween(140)),
+                enter = slideInVertically(
+                    animationSpec = tween(
+                        durationMillis = HandadeulMotion.DurationStandard,
+                        easing = HandadeulMotion.EaseOutStrong,
+                    ),
+                ) { it } + fadeIn(
+                    animationSpec = tween(
+                        durationMillis = HandadeulMotion.DurationFast,
+                        easing = HandadeulMotion.EaseOutStrong,
+                    ),
+                ),
+                exit = slideOutVertically(
+                    animationSpec = tween(
+                        durationMillis = HandadeulMotion.DurationFast,
+                        easing = HandadeulMotion.EaseOutStrong,
+                    ),
+                ) { it } + fadeOut(
+                    animationSpec = tween(
+                        durationMillis = HandadeulMotion.DurationFast,
+                        easing = HandadeulMotion.EaseOutStrong,
+                    ),
+                ),
             ) {
                 val activeDetail = successState?.detail
                 if (activeDetail != null) {

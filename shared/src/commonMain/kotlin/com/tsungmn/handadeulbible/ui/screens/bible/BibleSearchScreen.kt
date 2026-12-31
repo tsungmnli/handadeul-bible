@@ -639,7 +639,11 @@ private fun LandscapeCanonicalBookContent(
             contentPadding = PaddingValues(bottom = HandadeulSpacing.md),
             verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
         ) {
-            items(rows) { rowBooks ->
+            items(
+                items = rows,
+                key = { row -> "landscape_book_row_${row.first().bookId}" },
+                contentType = { "book_grid_row" },
+            ) { rowBooks ->
                 BookGridRow(
                     rowBooks = rowBooks,
                     selectedBookId = selectedBookId,
@@ -675,19 +679,23 @@ private fun CanonicalBookTabContent(
         ),
         verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
     ) {
-        item {
+        item(key = "canonical_mode_toggle", contentType = "mode_toggle") {
             SearchModeToggleBar(
                 isSearchMode = false,
                 onClick = onSwitchToSearch,
             )
         }
-        item {
+        item(key = "canonical_testament_toggle", contentType = "testament_toggle") {
             TestamentSegmentToggle(
                 selected = selectedTestament,
                 onSelect = onSelectTestament,
             )
         }
-        items(rows) { rowBooks ->
+        items(
+            items = rows,
+            key = { row -> "canonical_book_row_${row.first().bookId}" },
+            contentType = { "book_grid_row" },
+        ) { rowBooks ->
             BookGridRow(
                 rowBooks = rowBooks,
                 selectedBookId = selectedBookId,
@@ -714,7 +722,7 @@ private fun AlphabeticalSearchTabContent(
     onSelectPassageRange: (bookId: Int, chapterStart: Int, verseStart: Int?, chapterEnd: Int?, verseEnd: Int?) -> Unit,
 ) {
     val isPickerMode = purpose == BibleSearchPurpose.PICK_PASSAGE_RANGE
-    val groupedBooks = remember(books, testamentFilter, query) {
+    val groupedBookRows = remember(books, testamentFilter, query) {
         books
             .filter { book ->
                 val testamentOk = testamentFilter.code == null || book.testament == testamentFilter.code
@@ -722,8 +730,7 @@ private fun AlphabeticalSearchTabContent(
             }
             .sortedWith(compareBy({ it.sortGroup }, { it.fullName }))
             .groupBy { it.sortGroup }
-            .entries
-            .toList()
+            .map { (groupKey, groupBooks) -> groupKey to groupBooks.chunked(BOOK_GRID_COLUMNS) }
     }
 
     if (isWide) {
@@ -783,16 +790,16 @@ private fun AlphabeticalSearchTabContent(
                 contentPadding = PaddingValues(bottom = HandadeulSpacing.md),
                 verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
             ) {
-                if (groupedBooks.isEmpty() && searchResults.isEmpty() && quickJumpMatch == null) {
-                    item {
+                if (groupedBookRows.isEmpty() && searchResults.isEmpty() && quickJumpMatch == null) {
+                    item(key = "wide_search_empty", contentType = "empty_state") {
                         HandadeulEmptyState(
                             title = "일치하는 성경이나 구절이 없어요",
                             description = "초성(예: ㅊㅅㄱ), 책 이름, 또는 창 1:1 형식으로 입력해보세요.",
                         )
                     }
                 } else {
-                    groupedBooks.forEach { (groupKey, groupBooks) ->
-                        item(key = "header_$groupKey") {
+                    groupedBookRows.forEach { (groupKey, chunkedRows) ->
+                        item(key = "header_$groupKey", contentType = "group_header") {
                             Text(
                                 text = groupKey,
                                 style = MaterialTheme.typography.labelLarge,
@@ -800,7 +807,11 @@ private fun AlphabeticalSearchTabContent(
                                 modifier = Modifier.padding(top = HandadeulSpacing.xs),
                             )
                         }
-                        items(groupBooks.chunked(BOOK_GRID_COLUMNS)) { rowBooks ->
+                        items(
+                            items = chunkedRows,
+                            key = { row -> "wide_group_${groupKey}_${row.first().bookId}" },
+                            contentType = { "book_grid_row" },
+                        ) { rowBooks ->
                             BookGridRow(
                                 rowBooks = rowBooks,
                                 selectedBookId = selectedBookId,
@@ -811,7 +822,7 @@ private fun AlphabeticalSearchTabContent(
                     }
                 }
                 if (query.trim().length >= 2 && searchResults.isNotEmpty()) {
-                    item {
+                    item(key = "wide_search_results_header", contentType = "section_header") {
                         Text(
                             text = "본문 검색 결과 (${searchResults.size})",
                             style = MaterialTheme.typography.labelLarge,
@@ -819,7 +830,11 @@ private fun AlphabeticalSearchTabContent(
                             modifier = Modifier.padding(top = HandadeulSpacing.sm),
                         )
                     }
-                    items(searchResults) { verse ->
+                    items(
+                        items = searchResults,
+                        key = { v -> "wide_result_${v.bookId}_${v.chapter}_${v.verse}" },
+                        contentType = { "search_result_verse" },
+                    ) { verse ->
                         Surface(
                             onClick = {
                                 onSelectPassageRange(
@@ -871,13 +886,13 @@ private fun AlphabeticalSearchTabContent(
         ),
         verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
     ) {
-        item {
+        item(key = "alpha_mode_toggle", contentType = "mode_toggle") {
             SearchModeToggleBar(
                 isSearchMode = true,
                 onClick = onSwitchToCanonical,
             )
         }
-        item {
+        item(key = "alpha_search_field", contentType = "search_field") {
             HandadeulTextField(
                 value = query,
                 onValueChange = onQueryChange,
@@ -885,7 +900,7 @@ private fun AlphabeticalSearchTabContent(
             )
         }
         if (quickJumpMatch != null) {
-            item {
+            item(key = "alpha_quick_jump", contentType = "quick_jump") {
                 val label = formatQuickJumpBannerLabel(quickJumpMatch, isPickerMode)
                 BibleSearchTopActionBanner(
                     text = label,
@@ -902,7 +917,7 @@ private fun AlphabeticalSearchTabContent(
                 )
             }
         }
-        item {
+        item(key = "alpha_testament_chips", contentType = "testament_chips") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
@@ -917,16 +932,16 @@ private fun AlphabeticalSearchTabContent(
             }
         }
 
-        if (groupedBooks.isEmpty() && searchResults.isEmpty() && quickJumpMatch == null) {
-            item {
+        if (groupedBookRows.isEmpty() && searchResults.isEmpty() && quickJumpMatch == null) {
+            item(key = "alpha_search_empty", contentType = "empty_state") {
                 HandadeulEmptyState(
                     title = "일치하는 성경이나 구절이 없어요",
                     description = "초성(예: ㅊㅅㄱ), 책 이름, 또는 창 1:1 형식으로 입력해보세요.",
                 )
             }
         } else {
-            groupedBooks.forEach { (groupKey, groupBooks) ->
-                item(key = "header_$groupKey") {
+            groupedBookRows.forEach { (groupKey, chunkedRows) ->
+                item(key = "header_$groupKey", contentType = "group_header") {
                     Text(
                         text = groupKey,
                         style = MaterialTheme.typography.labelLarge,
@@ -934,7 +949,11 @@ private fun AlphabeticalSearchTabContent(
                         modifier = Modifier.padding(top = HandadeulSpacing.xs),
                     )
                 }
-                items(groupBooks.chunked(BOOK_GRID_COLUMNS)) { rowBooks ->
+                items(
+                    items = chunkedRows,
+                    key = { row -> "alpha_group_${groupKey}_${row.first().bookId}" },
+                    contentType = { "book_grid_row" },
+                ) { rowBooks ->
                     BookGridRow(
                         rowBooks = rowBooks,
                         selectedBookId = selectedBookId,
@@ -945,7 +964,7 @@ private fun AlphabeticalSearchTabContent(
         }
 
         if (query.trim().length >= 2 && searchResults.isNotEmpty()) {
-            item {
+            item(key = "alpha_search_results_header", contentType = "section_header") {
                 Text(
                     text = "본문 검색 결과 (${searchResults.size})",
                     style = MaterialTheme.typography.labelLarge,
@@ -953,7 +972,11 @@ private fun AlphabeticalSearchTabContent(
                     modifier = Modifier.padding(top = HandadeulSpacing.md),
                 )
             }
-            items(searchResults) { verse ->
+            items(
+                items = searchResults,
+                key = { v -> "alpha_result_${v.bookId}_${v.chapter}_${v.verse}" },
+                contentType = { "search_result_verse" },
+            ) { verse ->
                 Surface(
                     onClick = {
                         onSelectPassageRange(
@@ -1180,14 +1203,18 @@ private fun ChapterGridTabContent(
         verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
     ) {
         if (showBanner) {
-            item {
+            item(key = "chapter_quick_open", contentType = "quick_open_banner") {
                 QuickOpenChapterLink(
                     label = "${book.fullName} ${selectedChapter}장 바로 읽기",
                     onClick = onOpenChapterDirectly,
                 )
             }
         }
-        items(rows) { rowNums ->
+        items(
+            items = rows,
+            key = { row -> "chapter_row_${book.bookId}_${row.first()}" },
+            contentType = { "number_grid_row" },
+        ) { rowNums ->
             BorderlessNumberGridRow(
                 numbers = rowNums,
                 columns = columns,
@@ -1329,7 +1356,7 @@ private fun VerseGridTabContent(
         verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
     ) {
         if (isPickerMode) {
-            item {
+            item(key = "verse_picker_guide", contentType = "picker_guide") {
                 val guide = when {
                     rangeStart == null -> "시작 절과 끝 절을 눌러 범위를 선택하세요"
                     rangeEnd == null -> "끝 절을 누르세요 (다른 장 이동 가능)"
@@ -1345,7 +1372,7 @@ private fun VerseGridTabContent(
                 )
             }
         } else if (showBanner) {
-            item {
+            item(key = "verse_quick_open", contentType = "quick_open_banner") {
                 QuickOpenChapterLink(
                     label = "${book.fullName} ${chapter}장 처음부터 바로 읽기",
                     onClick = onOpenChapterFromStart,
@@ -1353,14 +1380,18 @@ private fun VerseGridTabContent(
             }
         }
         if (verseNumbers.isEmpty()) {
-            item {
+            item(key = "verse_empty_state", contentType = "empty_state") {
                 HandadeulEmptyState(
                     title = "아직 등록되지 않은 장이에요",
                     description = "샘플 본문은 창세기 1장, 출애굽기 25장, 잠언 16장, 전도서 1장에서 확인할 수 있어요.",
                 )
             }
         } else {
-            items(rows) { rowNums ->
+            items(
+                items = rows,
+                key = { row -> "verse_row_${book.bookId}_${chapter}_${row.first()}" },
+                contentType = { "number_grid_row" },
+            ) { rowNums ->
                 BorderlessNumberGridRow(
                     numbers = rowNums,
                     columns = columns,

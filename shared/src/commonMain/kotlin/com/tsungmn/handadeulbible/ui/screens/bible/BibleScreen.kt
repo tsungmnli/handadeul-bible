@@ -2,11 +2,8 @@ package com.tsungmn.handadeulbible.ui.screens.bible
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -42,6 +39,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -59,6 +57,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -70,7 +69,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -93,6 +94,7 @@ import com.tsungmn.handadeulbible.domain.model.ChapterSermonLink
 import com.tsungmn.handadeulbible.domain.model.TranslationInfo
 import com.tsungmn.handadeulbible.domain.model.VisualMediaAttachment
 import com.tsungmn.handadeulbible.domain.model.formatDurationMs
+import com.tsungmn.handadeulbible.ui.components.AdaptiveContentContainer
 import com.tsungmn.handadeulbible.ui.components.ClipChip
 import com.tsungmn.handadeulbible.ui.components.HandadeulBottomSheet
 import com.tsungmn.handadeulbible.ui.components.HandadeulButton
@@ -104,12 +106,14 @@ import com.tsungmn.handadeulbible.ui.components.HandadeulSkeletonCard
 import com.tsungmn.handadeulbible.ui.components.HandadeulTextField
 import com.tsungmn.handadeulbible.ui.components.HandadeulToastData
 import com.tsungmn.handadeulbible.ui.components.HandadeulToastHost
+import com.tsungmn.handadeulbible.ui.components.LocalBottomChromeInset
 import com.tsungmn.handadeulbible.ui.components.LocalMiniPlayerInset
 import com.tsungmn.handadeulbible.ui.components.VerseBlock
 import com.tsungmn.handadeulbible.ui.components.VerseSelectionMode
 import com.tsungmn.handadeulbible.ui.components.horizontalSafeDrawingPadding
 import com.tsungmn.handadeulbible.ui.theme.HandadeulBorders
 import com.tsungmn.handadeulbible.ui.theme.HandadeulElevation
+import com.tsungmn.handadeulbible.ui.theme.HandadeulMotion
 import com.tsungmn.handadeulbible.ui.theme.HandadeulRadii
 import com.tsungmn.handadeulbible.ui.theme.HandadeulScriptType
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSizes
@@ -480,8 +484,28 @@ fun BibleScreen(
                     // 상단 유틸리티 바 (스크롤/자동 스크롤/구절 선택 시 자동 접힘)
                     AnimatedVisibility(
                         visible = isUtilityBarExpanded,
-                        enter = expandVertically() + fadeIn(),
-                        exit = shrinkVertically() + fadeOut(),
+                        enter = expandVertically(
+                            animationSpec = tween(
+                                durationMillis = HandadeulMotion.DurationStandard,
+                                easing = HandadeulMotion.EaseOutStrong,
+                            ),
+                        ) + fadeIn(
+                            animationSpec = tween(
+                                durationMillis = HandadeulMotion.DurationFast,
+                                easing = HandadeulMotion.EaseOutStrong,
+                            ),
+                        ),
+                        exit = shrinkVertically(
+                            animationSpec = tween(
+                                durationMillis = HandadeulMotion.DurationFast,
+                                easing = HandadeulMotion.EaseOutStrong,
+                            ),
+                        ) + fadeOut(
+                            animationSpec = tween(
+                                durationMillis = HandadeulMotion.DurationFast,
+                                easing = HandadeulMotion.EaseOutStrong,
+                            ),
+                        ),
                     ) {
                         BibleUtilityBar(
                             canGoPrevious = content.chapter > 1,
@@ -501,42 +525,11 @@ fun BibleScreen(
                         )
                     }
 
-                    // 장 스크롤 진행 바 (2dp 절제된 헤어라인 모션)
-                    val targetProgress = remember(
-                        listState.firstVisibleItemIndex,
-                        listState.firstVisibleItemScrollOffset,
-                        listState.canScrollForward,
-                        content.verses.size,
-                    ) {
-                        val total = listState.layoutInfo.totalItemsCount
-                        when {
-                            total <= 0 -> 0f
-                            !listState.canScrollForward && listState.canScrollBackward -> 1f
-                            else -> {
-                                val visibleCount = listState.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1)
-                                val scrollable = (total - visibleCount).coerceAtLeast(1)
-                                (listState.firstVisibleItemIndex.toFloat() / scrollable.toFloat()).coerceIn(0f, 1f)
-                            }
-                        }
-                    }
-                    val animatedProgress by animateFloatAsState(
-                        targetValue = targetProgress,
-                        animationSpec = tween(durationMillis = 150),
-                        label = "bibleScrollProgress",
+                    // 장 스크롤 진행 바 (derivedStateOf + drawBehind: 전체 화면 재구성·레이아웃 무효화 제로)
+                    BibleChapterScrollProgressBar(
+                        listState = listState,
+                        verseCount = content.verses.size,
                     )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(HandadeulSizes.indicatorHeight)
-                            .background(HandadeulTheme.colors.divider),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(animatedProgress)
-                                .height(HandadeulSizes.indicatorHeight)
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.75f)),
-                        )
-                    }
 
                     if (content.verses.isEmpty()) {
                         Column(
@@ -582,27 +575,42 @@ fun BibleScreen(
                                 availableVerseNumbers = availableVerseNumbers,
                             )
                         }
+                        val bottomChromeInset = LocalBottomChromeInset.current
+                        AdaptiveContentContainer(
+                            maxWidth = HandadeulSizes.readableMaxWidth,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .horizontalSafeDrawingPadding(),
+                        ) {
                         LazyColumn(
                             state = listState,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .horizontalSafeDrawingPadding()
                                 .nestedScroll(toolbarNestedScroll),
                             contentPadding = PaddingValues(
                                 start = HandadeulSpacing.sm,
                                 end = HandadeulSpacing.sm,
                                 top = HandadeulSpacing.sm,
-                                bottom = if (selectionActive) {
-                                    HandadeulSizes.bottomBarHeight + HandadeulSpacing.xxl + HandadeulSpacing.xl + navBarBottom + LocalMiniPlayerInset.current
-                                } else {
-                                    HandadeulSizes.bottomBarHeight + HandadeulSpacing.xl + navBarBottom + LocalMiniPlayerInset.current
+                                bottom = when {
+                                    selectionActive -> {
+                                        maxOf(bottomChromeInset, HandadeulSizes.bottomBarHeight) +
+                                            HandadeulSpacing.xxl + HandadeulSpacing.xl + navBarBottom + LocalMiniPlayerInset.current
+                                    }
+                                    isAutoScrolling -> {
+                                        maxOf(bottomChromeInset, HandadeulSizes.bottomBarHeight) +
+                                            HandadeulSpacing.xl + navBarBottom + LocalMiniPlayerInset.current
+                                    }
+                                    else -> {
+                                        bottomChromeInset + HandadeulSpacing.xl + navBarBottom + LocalMiniPlayerInset.current
+                                    }
                                 },
                             ),
                             verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
                         ) {
                             // 1장에만 본문 상단 `성경 이해하기` 배너 표시
                             if (content.chapter == 1 && content.bookIntroduction != null) {
-                                item(key = "chapter_intro_banner") {
+                                item(key = "chapter_intro_banner", contentType = "intro_banner") {
                                     BookIntroBanner(
                                         title = content.bookIntroduction.title,
                                         onClick = onOpenBookIntroPage,
@@ -616,7 +624,7 @@ fun BibleScreen(
 
                             val chapterWideSermons = sermonsByAnchor[null]
                             if (!chapterWideSermons.isNullOrEmpty()) {
-                                item(key = "chapter_wide_sermons") {
+                                item(key = "chapter_wide_sermons", contentType = "sermon_header") {
                                     BibleSermonRangeHeader(
                                         sermons = chapterWideSermons,
                                         viewingChapter = content.chapter,
@@ -632,7 +640,11 @@ fun BibleScreen(
                                 }
                             }
 
-                            items(content.verses, key = { it.verseNumber }) { verse ->
+                            items(
+                                items = content.verses,
+                                key = { it.verseNumber },
+                                contentType = { "verse" },
+                            ) { verse ->
                                 val mode = when {
                                     !selectionActive -> VerseSelectionMode.None
                                     verse.verseNumber in content.selectedVerses -> VerseSelectionMode.Selected
@@ -699,7 +711,7 @@ fun BibleScreen(
                             }
 
                             if (readingPlanStatus != null && onToggleReadingPlanChapter != null) {
-                                item(key = "reading_plan_completion") {
+                                item(key = "reading_plan_completion", contentType = "reading_plan") {
                                     BibleReadingPlanCompletionCard(
                                         status = readingPlanStatus,
                                         bookName = content.currentBook.fullName,
@@ -721,7 +733,7 @@ fun BibleScreen(
                                 }
                             }
 
-                            item(key = "chapter_nav_footer") {
+                            item(key = "chapter_nav_footer", contentType = "chapter_nav_footer") {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -749,6 +761,7 @@ fun BibleScreen(
                                     )
                                 }
                             }
+                        }
                         }
                     }
                 }
@@ -1004,20 +1017,27 @@ fun BibleScreen(
             visible = successContent != null && successContent.selectedVerses.isNotEmpty(),
             enter = slideInVertically(
                 animationSpec = tween(
-                    durationMillis = 220,
+                    durationMillis = HandadeulMotion.DurationStandard,
                     delayMillis = 60,
-                    easing = FastOutSlowInEasing,
+                    easing = HandadeulMotion.EaseOutStrong,
                 ),
             ) { it } + fadeIn(
-                animationSpec = tween(durationMillis = 180, delayMillis = 60),
+                animationSpec = tween(
+                    durationMillis = HandadeulMotion.DurationFast,
+                    delayMillis = 60,
+                    easing = HandadeulMotion.EaseOutStrong,
+                ),
             ),
             exit = slideOutVertically(
                 animationSpec = tween(
-                    durationMillis = 180,
-                    easing = FastOutSlowInEasing,
+                    durationMillis = HandadeulMotion.DurationFast,
+                    easing = HandadeulMotion.EaseOutStrong,
                 ),
             ) { it } + fadeOut(
-                animationSpec = tween(durationMillis = 150),
+                animationSpec = tween(
+                    durationMillis = HandadeulMotion.DurationFast,
+                    easing = HandadeulMotion.EaseOutStrong,
+                ),
             ),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
@@ -1046,20 +1066,27 @@ fun BibleScreen(
             visible = successContent != null && isAutoScrolling && successContent.selectedVerses.isEmpty(),
             enter = slideInVertically(
                 animationSpec = tween(
-                    durationMillis = 220,
+                    durationMillis = HandadeulMotion.DurationStandard,
                     delayMillis = 60,
-                    easing = FastOutSlowInEasing,
+                    easing = HandadeulMotion.EaseOutStrong,
                 ),
             ) { it } + fadeIn(
-                animationSpec = tween(durationMillis = 180, delayMillis = 60),
+                animationSpec = tween(
+                    durationMillis = HandadeulMotion.DurationFast,
+                    delayMillis = 60,
+                    easing = HandadeulMotion.EaseOutStrong,
+                ),
             ),
             exit = slideOutVertically(
                 animationSpec = tween(
-                    durationMillis = 180,
-                    easing = FastOutSlowInEasing,
+                    durationMillis = HandadeulMotion.DurationFast,
+                    easing = HandadeulMotion.EaseOutStrong,
                 ),
             ) { it } + fadeOut(
-                animationSpec = tween(durationMillis = 150),
+                animationSpec = tween(
+                    durationMillis = HandadeulMotion.DurationFast,
+                    easing = HandadeulMotion.EaseOutStrong,
+                ),
             ),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
@@ -1092,6 +1119,7 @@ fun BibleScreen(
                 onAction = if (successContent.snackbarActionLabel != null) onUndoSnackbar else null,
             )
         }
+        val toastBottomChromeInset = LocalBottomChromeInset.current
         HandadeulToastHost(
             toast = toastData,
             modifier = Modifier
@@ -1099,14 +1127,68 @@ fun BibleScreen(
                 .padding(
                     start = HandadeulSpacing.md,
                     end = HandadeulSpacing.md,
-                    bottom = if (successContent?.selectedVerses?.isNotEmpty() == true) {
-                        HandadeulSizes.bottomBarHeight + HandadeulSpacing.xxl + HandadeulSpacing.xl + navBarBottom + LocalMiniPlayerInset.current
-                    } else {
-                        HandadeulSizes.bottomBarHeight + navBarBottom + HandadeulSpacing.md + LocalMiniPlayerInset.current
+                    bottom = when {
+                        successContent?.selectedVerses?.isNotEmpty() == true -> {
+                            maxOf(toastBottomChromeInset, HandadeulSizes.bottomBarHeight) +
+                                HandadeulSpacing.xxl + HandadeulSpacing.xl + navBarBottom + LocalMiniPlayerInset.current
+                        }
+                        isAutoScrolling -> {
+                            maxOf(toastBottomChromeInset, HandadeulSizes.bottomBarHeight) +
+                                navBarBottom + HandadeulSpacing.md + LocalMiniPlayerInset.current
+                        }
+                        else -> {
+                            toastBottomChromeInset + navBarBottom + HandadeulSpacing.md + LocalMiniPlayerInset.current
+                        }
                     },
                 ),
         )
     }
+}
+
+@Composable
+private fun BibleChapterScrollProgressBar(
+    listState: LazyListState,
+    verseCount: Int,
+) {
+    val targetProgress by remember(listState, verseCount) {
+        derivedStateOf {
+            val total = listState.layoutInfo.totalItemsCount
+            when {
+                total <= 0 -> 0f
+                !listState.canScrollForward && listState.canScrollBackward -> 1f
+                else -> {
+                    val visibleCount = listState.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1)
+                    val scrollable = (total - visibleCount).coerceAtLeast(1)
+                    (listState.firstVisibleItemIndex.toFloat() / scrollable.toFloat()).coerceIn(0f, 1f)
+                }
+            }
+        }
+    }
+    val animatedProgress by animateFloatAsState(
+        targetValue = targetProgress,
+        animationSpec = tween(
+            durationMillis = HandadeulMotion.DurationFast,
+            easing = HandadeulMotion.EaseOutStrong,
+        ),
+        label = "bibleScrollProgress",
+    )
+    val trackColor = HandadeulTheme.colors.divider
+    val fillColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f)
+    Spacer(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(HandadeulSizes.indicatorHeight)
+            .drawBehind {
+                drawRect(color = trackColor)
+                val fillWidth = size.width * animatedProgress.coerceIn(0f, 1f)
+                if (fillWidth > 0f) {
+                    drawRect(
+                        color = fillColor,
+                        size = Size(width = fillWidth, height = size.height),
+                    )
+                }
+            },
+    )
 }
 
 @Composable
@@ -1125,7 +1207,10 @@ private fun BibleReaderTopBar(
     val extendedColors = HandadeulTheme.colors
     val bottomPadding by animateDpAsState(
         targetValue = if (isUtilityBarExpanded) HandadeulSpacing.xs else HandadeulSpacing.md,
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = tween(
+            durationMillis = HandadeulMotion.DurationStandard,
+            easing = HandadeulMotion.EaseOutStrong,
+        ),
         label = "bibleHeaderBottomPad",
     )
 
@@ -1447,7 +1532,7 @@ private fun AutoScrollBottomDock(
                                     } else {
                                         extendedColors.progressTrack
                                     },
-                                    animationSpec = tween(durationMillis = 150),
+                                    animationSpec = HandadeulMotion.colorSpec(),
                                     label = "speedStepDot",
                                 )
                                 Box(
@@ -1875,10 +1960,7 @@ private fun VerseSelectionBottomPanel(
                                 val isActive = activeHighlightKey == colorEnum.key
                                 val swatchScale by animateFloatAsState(
                                     targetValue = if (isActive) 1.12f else 1.0f,
-                                    animationSpec = spring(
-                                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                                        stiffness = Spring.StiffnessMedium,
-                                    ),
+                                    animationSpec = HandadeulMotion.SpringSnappy,
                                     label = "compactHighlightSwatchScale",
                                 )
                                 Box(
@@ -2039,10 +2121,7 @@ private fun VerseSelectionBottomPanel(
                             val isActive = activeHighlightKey == colorEnum.key
                             val swatchScale by animateFloatAsState(
                                 targetValue = if (isActive) 1.12f else 1.0f,
-                                animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                                    stiffness = Spring.StiffnessMedium,
-                                ),
+                                animationSpec = HandadeulMotion.SpringSnappy,
                                 label = "highlightSwatchScale",
                             )
                             Box(
@@ -2152,10 +2231,7 @@ private fun SelectionActionButton(
 
     val iconScale by animateFloatAsState(
         targetValue = if (emphasize) 1.1f else 1.0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium,
-        ),
+        animationSpec = HandadeulMotion.SpringSnappy,
         label = "selectionActionIconScale",
     )
 

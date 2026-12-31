@@ -2,7 +2,6 @@ package com.tsungmn.handadeulbible.ui.screens.bible
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -78,6 +77,7 @@ import com.tsungmn.handadeulbible.ui.components.VerseSelectionMode
 import com.tsungmn.handadeulbible.ui.components.horizontalSafeDrawingPadding
 import com.tsungmn.handadeulbible.ui.theme.HandadeulBorders
 import com.tsungmn.handadeulbible.ui.theme.HandadeulElevation
+import com.tsungmn.handadeulbible.ui.theme.HandadeulMotion
 import com.tsungmn.handadeulbible.ui.theme.HandadeulRadii
 import com.tsungmn.handadeulbible.ui.theme.HandadeulScriptType
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSizes
@@ -350,7 +350,11 @@ fun BibleWindowTabStrip(
                 horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                items(windows, key = { it.id }) { window ->
+                items(
+                    items = windows,
+                    key = { it.id },
+                    contentType = { "window_tab" },
+                ) { window ->
                     val isActive = window.id == activeWindowId
                     val tabLabel = labels[window.id] ?: "창"
                     BibleTabChipWithMenu(
@@ -370,7 +374,7 @@ fun BibleWindowTabStrip(
                     )
                 }
 
-                item(key = "add_bible_window_tab") {
+                item(key = "add_bible_window_tab", contentType = "add_window_tab") {
                     Surface(
                         onClick = onAddWindow,
                         shape = RoundedCornerShape(HandadeulRadii.md),
@@ -461,7 +465,10 @@ fun BibleSplitScreenLayout(
             swapAnim.snapTo(0f)
             swapAnim.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                animationSpec = tween(
+                    durationMillis = HandadeulMotion.DurationSheet,
+                    easing = HandadeulMotion.EaseOutStrong,
+                ),
             )
         }
     }
@@ -829,12 +836,28 @@ fun BibleSplitScreenLayout(
                 visible = showDividerActions,
                 enter = scaleIn(
                     initialScale = 0.92f,
-                    animationSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing),
-                ) + fadeIn(animationSpec = tween(durationMillis = 100)),
+                    animationSpec = tween(
+                        durationMillis = HandadeulMotion.DurationInstant,
+                        easing = HandadeulMotion.EaseOutStrong,
+                    ),
+                ) + fadeIn(
+                    animationSpec = tween(
+                        durationMillis = HandadeulMotion.DurationInstant,
+                        easing = HandadeulMotion.EaseOutStrong,
+                    ),
+                ),
                 exit = scaleOut(
                     targetScale = 0.92f,
-                    animationSpec = tween(durationMillis = 90),
-                ) + fadeOut(animationSpec = tween(durationMillis = 90)),
+                    animationSpec = tween(
+                        durationMillis = HandadeulMotion.DurationInstant,
+                        easing = HandadeulMotion.EaseOutStrong,
+                    ),
+                ) + fadeOut(
+                    animationSpec = tween(
+                        durationMillis = HandadeulMotion.DurationInstant,
+                        easing = HandadeulMotion.EaseOutStrong,
+                    ),
+                ),
                 modifier = Modifier
                     .align(Alignment.Center)
                     .offset { IntOffset(dividerOffsetX, dividerOffsetY) },
@@ -1034,7 +1057,11 @@ private fun BibleSplitPane(
                         horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        items(paneWindows, key = { it.id }) { window ->
+                        items(
+                            items = paneWindows,
+                            key = { it.id },
+                            contentType = { "split_window_tab" },
+                        ) { window ->
                             val isHere = window.id == pane.windowId
                             val label = windowTabLabels[window.id] ?: "창"
                             BibleTabChipWithMenu(
@@ -1054,7 +1081,7 @@ private fun BibleSplitPane(
                             )
                         }
 
-                        item(key = "${pane.windowId}_add_tab") {
+                        item(key = "${pane.windowId}_add_tab", contentType = "add_window_tab") {
                             Surface(
                                 onClick = {
                                     onFocus()
@@ -1211,7 +1238,7 @@ private fun BibleSplitPane(
             ) {
                 val chapterWideSermons = sermonsByAnchor[null]
                 if (!chapterWideSermons.isNullOrEmpty()) {
-                    item(key = "${pane.windowId}_chapter_wide_sermons") {
+                    item(key = "${pane.windowId}_chapter_wide_sermons", contentType = "sermon_header") {
                         BibleSermonRangeHeader(
                             sermons = chapterWideSermons,
                             viewingChapter = pane.chapter,
@@ -1227,7 +1254,11 @@ private fun BibleSplitPane(
                     }
                 }
 
-                items(pane.verses, key = { "${pane.windowId}_${it.verseNumber}" }) { verse ->
+                items(
+                    items = pane.verses,
+                    key = { "${pane.windowId}_${it.verseNumber}" },
+                    contentType = { "verse" },
+                ) { verse ->
                     val mode = when {
                         !paneSelectionActive -> VerseSelectionMode.None
                         verse.verseNumber in selectedVerses -> VerseSelectionMode.Selected

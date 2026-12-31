@@ -1,7 +1,10 @@
 package com.tsungmn.handadeulbible.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +23,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,9 +35,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.tsungmn.handadeulbible.ui.theme.HandadeulBorders
+import com.tsungmn.handadeulbible.ui.theme.HandadeulMotion
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSizes
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSpacing
 import com.tsungmn.handadeulbible.ui.theme.HandadeulTheme
+import com.tsungmn.handadeulbible.ui.theme.handadeulPressScale
 import handadeul_bible.shared.generated.resources.Res
 import handadeul_bible.shared.generated.resources.ic_book_2
 import handadeul_bible.shared.generated.resources.ic_home
@@ -88,17 +95,28 @@ fun HandadeulBottomBar(
                 val isSelected = tab == selectedTab
                 val label = labelProvider(tab)
                 val showRecordingDot = tab == HandadeulTab.RECORDING && isRecordingActive
-                val contentColor = if (isSelected) {
-                    colorScheme.primary
-                } else {
-                    extendedColors.textMuted
-                }
+                val interactionSource = remember { MutableInteractionSource() }
+                val contentColor by animateColorAsState(
+                    targetValue = if (isSelected) {
+                        colorScheme.primary
+                    } else {
+                        extendedColors.textMuted
+                    },
+                    animationSpec = HandadeulMotion.colorSpec(),
+                    label = "bottomBarTabContent",
+                )
 
                 Column(
                     modifier = Modifier
                         .weight(1f)
+                        .handadeulPressScale(
+                            interactionSource = interactionSource,
+                            targetScale = HandadeulMotion.PressScaleSubtle,
+                        )
                         .defaultMinSize(minHeight = HandadeulSizes.minTouchTarget)
                         .clickable(
+                            interactionSource = interactionSource,
+                            indication = LocalIndication.current,
                             role = Role.Tab,
                             onClick = { onTabSelected(tab) },
                         )

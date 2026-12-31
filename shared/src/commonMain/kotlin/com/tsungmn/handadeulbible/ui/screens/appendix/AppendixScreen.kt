@@ -1,13 +1,19 @@
 package com.tsungmn.handadeulbible.ui.screens.appendix
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -25,6 +31,7 @@ import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -35,13 +42,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.tsungmn.handadeulbible.core.platform.PlatformBackHandler
 import com.tsungmn.handadeulbible.domain.model.AppendixEntry
 import com.tsungmn.handadeulbible.domain.model.LanguageInfo
-import com.tsungmn.handadeulbible.ui.components.ClipChip
+import com.tsungmn.handadeulbible.ui.components.AdaptiveContentContainer
 import com.tsungmn.handadeulbible.ui.components.HandadeulEmptyState
 import com.tsungmn.handadeulbible.ui.components.HandadeulErrorState
 import com.tsungmn.handadeulbible.ui.components.HandadeulSkeletonCard
@@ -51,11 +64,13 @@ import com.tsungmn.handadeulbible.ui.components.HandadeulTopBar
 import com.tsungmn.handadeulbible.ui.components.horizontalSafeDrawingPadding
 import com.tsungmn.handadeulbible.ui.theme.HandadeulBorders
 import com.tsungmn.handadeulbible.ui.theme.HandadeulElevation
+import com.tsungmn.handadeulbible.ui.theme.HandadeulMotion
 import com.tsungmn.handadeulbible.ui.theme.HandadeulRadii
 import com.tsungmn.handadeulbible.ui.theme.HandadeulScriptType
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSizes
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSpacing
 import com.tsungmn.handadeulbible.ui.theme.HandadeulTheme
+import com.tsungmn.handadeulbible.ui.theme.handadeulPressScale
 import com.tsungmn.handadeulbible.ui.theme.rememberHandadeulScriptureFontFamily
 import handadeul_bible.shared.generated.resources.Res
 import handadeul_bible.shared.generated.resources.ic_book_2
@@ -70,6 +85,7 @@ import org.jetbrains.compose.resources.painterResource
  * - 사도신경 · 주기도문 · 십계명 · 교독문 (ko / en / ja / zh-Hans / zh-Hant / mn)
  * - Noto Serif 본문 리더 + 글자 크기 조절 + 원탭 복사
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppendixScreen(
     uiState: AppendixUiState,
@@ -135,30 +151,42 @@ fun AppendixScreen(
 
             when (uiState) {
                 is AppendixUiState.Loading -> {
-                    Column(
+                    AdaptiveContentContainer(
+                        maxWidth = HandadeulSizes.readableMaxWidth,
                         modifier = Modifier
                             .fillMaxSize()
-                            .horizontalSafeDrawingPadding()
-                            .padding(HandadeulSpacing.screenHorizontal),
-                        verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
+                            .horizontalSafeDrawingPadding(),
                     ) {
-                        HandadeulSkeletonCard()
-                        HandadeulSkeletonCard()
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(HandadeulSpacing.screenHorizontal),
+                            verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
+                        ) {
+                            HandadeulSkeletonCard()
+                            HandadeulSkeletonCard()
+                        }
                     }
                 }
 
                 is AppendixUiState.Error -> {
-                    Box(
+                    AdaptiveContentContainer(
+                        maxWidth = HandadeulSizes.readableMaxWidth,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalSafeDrawingPadding()
-                            .padding(HandadeulSpacing.screenHorizontal),
+                            .horizontalSafeDrawingPadding(),
                     ) {
-                        HandadeulErrorState(
-                            title = "부록을 불러오지 못했어요",
-                            description = uiState.message,
-                            onRetry = onRetry,
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(HandadeulSpacing.screenHorizontal),
+                        ) {
+                            HandadeulErrorState(
+                                title = "부록을 불러오지 못했어요",
+                                description = uiState.message,
+                                onRetry = onRetry,
+                            )
+                        }
                     }
                 }
 
@@ -189,194 +217,188 @@ fun AppendixScreen(
                         val scriptureFontFamily = rememberHandadeulScriptureFontFamily(scriptType)
                         val effectiveScale = (baseScriptureScale * content.localFontScale).coerceIn(0.8f, 1.8f)
 
-                        Column(
+                        BoxWithConstraints(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .horizontalSafeDrawingPadding()
-                                .verticalScroll(rememberScrollState())
-                                .padding(vertical = HandadeulSpacing.md),
-                            verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.md),
+                                .horizontalSafeDrawingPadding(),
                         ) {
-                            // 1. 언어 선택 가로 행
-                            CompositionLocalProvider(
-                                LocalMinimumInteractiveComponentSize provides HandadeulSizes.noMinimumTouchSize,
-                            ) {
-                                LazyRow(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    contentPadding = PaddingValues(horizontal = HandadeulSpacing.screenHorizontal),
-                                    horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    items(content.languages, key = { it.code }) { lang ->
-                                        ClipChip(
-                                            text = lang.nativeName,
-                                            selected = lang.code == content.selectedLanguageCode,
-                                            onClick = { onSelectLanguage(lang.code) },
-                                        )
-                                    }
-                                }
-                            }
+                            val isWideLayout = maxWidth >= HandadeulSizes.adaptiveWideBreakpoint
 
-                            // 2. 예전 선택 가로 행
-                            CompositionLocalProvider(
-                                LocalMinimumInteractiveComponentSize provides HandadeulSizes.noMinimumTouchSize,
-                            ) {
-                                LazyRow(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    contentPadding = PaddingValues(horizontal = HandadeulSpacing.screenHorizontal),
-                                    horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    items(content.entries, key = { "${it.languageCode}_${it.slug}" }) { entry ->
-                                        ClipChip(
-                                            text = entry.title,
-                                            selected = entry.slug == selectedEntry.slug,
-                                            onClick = { onSelectEntry(entry.slug) },
-                                        )
-                                    }
-                                }
-                            }
-
-                            // 3. Noto Serif 본문 카드
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = HandadeulSpacing.screenHorizontal),
-                                shape = RoundedCornerShape(HandadeulRadii.lg),
-                                color = colorScheme.surface,
-                                border = BorderStroke(
-                                    HandadeulBorders.defaultWidth,
-                                    colorScheme.outlineVariant,
-                                ),
-                                tonalElevation = HandadeulElevation.flat,
-                                shadowElevation = HandadeulElevation.flat,
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(HandadeulSpacing.lg),
-                                    verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.md),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                    ) {
-                                        Text(
-                                            text = selectedEntry.title,
-                                            style = HandadeulTheme.scriptureTypography.scriptureTitle.copy(
-                                                fontFamily = scriptureFontFamily,
-                                                fontWeight = FontWeight.Normal,
+                            if (isWideLayout) {
+                                Row(modifier = Modifier.fillMaxSize()) {
+                                    // 좌측 마스터 패널: 언어 선택(경량 칩) + 예전 목록(카드)
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(0.34f)
+                                            .fillMaxHeight()
+                                            .verticalScroll(rememberScrollState())
+                                            .padding(
+                                                horizontal = HandadeulSpacing.md,
+                                                vertical = HandadeulSpacing.md,
                                             ),
-                                            color = colorScheme.onSurface,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        CompositionLocalProvider(
-                                            LocalMinimumInteractiveComponentSize provides HandadeulSizes.noMinimumTouchSize,
-                                        ) {
-                                            Surface(
-                                                onClick = {
-                                                    clipboardManager.setText(
-                                                        AnnotatedString("${selectedEntry.title}\n\n${selectedEntry.body}"),
-                                                    )
-                                                    toastMessage = "복사했어요."
-                                                },
-                                                shape = HandadeulRadii.Chip,
-                                                color = extendedColors.surfaceSubtle,
-                                                tonalElevation = HandadeulElevation.flat,
-                                                shadowElevation = HandadeulElevation.flat,
-                                                modifier = Modifier
-                                                    .padding(start = HandadeulSpacing.sm)
-                                                    .defaultMinSize(minHeight = HandadeulSizes.compactPillMinHeight),
+                                        verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.md),
+                                    ) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs)) {
+                                            Text(
+                                                text = "언어",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = extendedColors.textMuted,
+                                            )
+                                            CompositionLocalProvider(
+                                                LocalMinimumInteractiveComponentSize provides HandadeulSizes.noMinimumTouchSize,
                                             ) {
-                                                Row(
-                                                    modifier = Modifier.padding(
-                                                        horizontal = HandadeulSpacing.sm,
-                                                        vertical = HandadeulSpacing.xxs,
-                                                    ),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xxs),
+                                                FlowRow(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+                                                    verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
                                                 ) {
-                                                    Icon(
-                                                        painter = painterResource(Res.drawable.ic_content_copy),
-                                                        contentDescription = "복사",
-                                                        modifier = Modifier.size(HandadeulSizes.tabCloseIconSize),
-                                                        tint = colorScheme.primary,
-                                                    )
-                                                    Text(
-                                                        text = "복사",
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = colorScheme.primary,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    HorizontalDivider(
-                                        thickness = HandadeulBorders.defaultWidth,
-                                        color = extendedColors.divider,
-                                    )
-
-                                    val bodyStyle = HandadeulTheme.scriptureTypography.scriptureBody.copy(
-                                        fontFamily = scriptureFontFamily,
-                                        fontSize = HandadeulTheme.scriptureTypography.scriptureBody.fontSize * effectiveScale,
-                                        lineHeight = HandadeulTheme.scriptureTypography.scriptureBody.lineHeight * effectiveScale,
-                                    )
-
-                                    when (selectedEntry.category) {
-                                        "RESPONSIVE" -> {
-                                            val lines = selectedEntry.body.split('\n').filter { it.isNotBlank() }
-                                            Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm)) {
-                                                lines.forEach { rawLine ->
-                                                    val sepIdx = rawLine.indexOfFirst { it == ':' || it == '：' }
-                                                    val speaker = if (sepIdx > 0) rawLine.substring(0, sepIdx).trim() else null
-                                                    val textPart = if (sepIdx > 0) rawLine.substring(sepIdx + 1).trim() else rawLine
-                                                    val isCongregation = speaker != null && (
-                                                        speaker.contains("회중") ||
-                                                            speaker.contains("Чуулган") ||
-                                                            speaker.contains("Congregation") ||
-                                                            speaker.contains("会衆") ||
-                                                            speaker == "应" ||
-                                                            speaker == "應"
-                                                        )
-                                                    Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xxs)) {
-                                                        if (speaker != null) {
-                                                            Text(
-                                                                text = speaker,
-                                                                style = MaterialTheme.typography.labelSmall,
-                                                                color = if (isCongregation) colorScheme.primary else extendedColors.textMuted,
-                                                            )
-                                                        }
-                                                        Text(
-                                                            text = textPart,
-                                                            style = bodyStyle,
-                                                            color = if (isCongregation) colorScheme.onSurface else colorScheme.onSurfaceVariant,
+                                                    content.languages.forEach { lang ->
+                                                        AppendixLanguageChip(
+                                                            text = lang.nativeName,
+                                                            selected = lang.code == content.selectedLanguageCode,
+                                                            onClick = { onSelectLanguage(lang.code) },
                                                         )
                                                     }
                                                 }
                                             }
                                         }
 
-                                        "LAW" -> {
-                                            val lines = selectedEntry.body.split('\n').filter { it.isNotBlank() }
-                                            Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm)) {
-                                                lines.forEach { line ->
-                                                    Text(
-                                                        text = line,
-                                                        style = bodyStyle,
-                                                        color = colorScheme.onSurface,
+                                        HorizontalDivider(
+                                            thickness = HandadeulBorders.defaultWidth,
+                                            color = extendedColors.divider,
+                                        )
+
+                                        Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs)) {
+                                            Text(
+                                                text = "예전",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = extendedColors.textMuted,
+                                            )
+                                            content.entries.forEach { entry ->
+                                                AppendixEntryCard(
+                                                    title = entry.title,
+                                                    selected = entry.slug == selectedEntry.slug,
+                                                    onClick = { onSelectEntry(entry.slug) },
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    VerticalDivider(
+                                        thickness = HandadeulBorders.defaultWidth,
+                                        color = extendedColors.divider,
+                                    )
+
+                                    // 우측 상세 리더 패널: Noto Serif 본문 (최대 720dp)
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(0.66f)
+                                            .fillMaxHeight()
+                                            .verticalScroll(rememberScrollState())
+                                            .padding(
+                                                horizontal = HandadeulSpacing.screenHorizontal,
+                                                vertical = HandadeulSpacing.md,
+                                            ),
+                                    ) {
+                                        AdaptiveContentContainer(maxWidth = HandadeulSizes.readableMaxWidth) {
+                                            AppendixReaderCard(
+                                                entry = selectedEntry,
+                                                scriptureFontFamily = scriptureFontFamily,
+                                                effectiveScale = effectiveScale,
+                                                onCopy = {
+                                                    clipboardManager.setText(
+                                                        AnnotatedString("${selectedEntry.title}\n\n${selectedEntry.body}"),
+                                                    )
+                                                    toastMessage = "복사했어요."
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .verticalScroll(rememberScrollState())
+                                        .padding(vertical = HandadeulSpacing.md),
+                                    verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.md),
+                                ) {
+                                    // 1. 언어 선택 (경량 컴팩트 필)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = "언어",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = extendedColors.textMuted,
+                                            modifier = Modifier.padding(start = HandadeulSpacing.screenHorizontal),
+                                        )
+                                        CompositionLocalProvider(
+                                            LocalMinimumInteractiveComponentSize provides HandadeulSizes.noMinimumTouchSize,
+                                        ) {
+                                            LazyRow(
+                                                modifier = Modifier.weight(1f),
+                                                contentPadding = PaddingValues(
+                                                    start = HandadeulSpacing.sm,
+                                                    end = HandadeulSpacing.screenHorizontal,
+                                                ),
+                                                horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                items(
+                                                    items = content.languages,
+                                                    key = { it.code },
+                                                    contentType = { "appendix_language" },
+                                                ) { lang ->
+                                                    AppendixLanguageChip(
+                                                        text = lang.nativeName,
+                                                        selected = lang.code == content.selectedLanguageCode,
+                                                        onClick = { onSelectLanguage(lang.code) },
                                                     )
                                                 }
                                             }
                                         }
+                                    }
 
-                                        else -> {
-                                            Text(
-                                                text = selectedEntry.body,
-                                                style = bodyStyle,
-                                                color = colorScheme.onSurface,
-                                            )
+                                    // 2. 예전 선택 (시각 위계가 분리된 카드형 탭)
+                                    CompositionLocalProvider(
+                                        LocalMinimumInteractiveComponentSize provides HandadeulSizes.noMinimumTouchSize,
+                                    ) {
+                                        LazyRow(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            contentPadding = PaddingValues(horizontal = HandadeulSpacing.screenHorizontal),
+                                            horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            items(
+                                                items = content.entries,
+                                                key = { "${it.languageCode}_${it.slug}" },
+                                                contentType = { "appendix_entry" },
+                                            ) { entry ->
+                                                AppendixEntryCard(
+                                                    title = entry.title,
+                                                    selected = entry.slug == selectedEntry.slug,
+                                                    onClick = { onSelectEntry(entry.slug) },
+                                                )
+                                            }
                                         }
                                     }
+
+                                    // 3. Noto Serif 본문 카드
+                                    AppendixReaderCard(
+                                        entry = selectedEntry,
+                                        scriptureFontFamily = scriptureFontFamily,
+                                        effectiveScale = effectiveScale,
+                                        onCopy = {
+                                            clipboardManager.setText(
+                                                AnnotatedString("${selectedEntry.title}\n\n${selectedEntry.body}"),
+                                            )
+                                            toastMessage = "복사했어요."
+                                        },
+                                        modifier = Modifier.padding(horizontal = HandadeulSpacing.screenHorizontal),
+                                    )
                                 }
                             }
                         }
@@ -391,6 +413,282 @@ fun AppendixScreen(
                 .align(Alignment.BottomCenter)
                 .padding(HandadeulSpacing.md),
         )
+    }
+}
+
+@Composable
+private fun AppendixLanguageChip(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val extendedColors = HandadeulTheme.colors
+    val interactionSource = remember { MutableInteractionSource() }
+
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) colorScheme.primaryContainer else extendedColors.surfaceSubtle,
+        animationSpec = HandadeulMotion.colorSpec(),
+        label = "appendixLangContainer",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) colorScheme.onPrimaryContainer else extendedColors.textMuted,
+        animationSpec = HandadeulMotion.colorSpec(),
+        label = "appendixLangContent",
+    )
+
+    Surface(
+        onClick = onClick,
+        interactionSource = interactionSource,
+        shape = HandadeulRadii.Chip,
+        color = containerColor,
+        contentColor = contentColor,
+        border = if (selected) null else {
+            BorderStroke(HandadeulBorders.defaultWidth, colorScheme.outlineVariant)
+        },
+        tonalElevation = HandadeulElevation.flat,
+        shadowElevation = HandadeulElevation.flat,
+        modifier = modifier
+            .handadeulPressScale(interactionSource = interactionSource)
+            .defaultMinSize(minHeight = HandadeulSizes.compactPillMinHeight)
+            .semantics {
+                this.selected = selected
+                this.role = Role.RadioButton
+            },
+    ) {
+        Box(
+            modifier = Modifier.padding(
+                horizontal = HandadeulSpacing.sm,
+                vertical = HandadeulSpacing.xs,
+            ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                ),
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppendixEntryCard(
+    title: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val extendedColors = HandadeulTheme.colors
+    val interactionSource = remember { MutableInteractionSource() }
+
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) extendedColors.selectedSurface else colorScheme.surface,
+        animationSpec = HandadeulMotion.colorSpec(),
+        label = "appendixEntryContainer",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) colorScheme.primary else colorScheme.onSurface,
+        animationSpec = HandadeulMotion.colorSpec(),
+        label = "appendixEntryContent",
+    )
+
+    Surface(
+        onClick = onClick,
+        interactionSource = interactionSource,
+        shape = RoundedCornerShape(HandadeulRadii.md),
+        color = containerColor,
+        contentColor = contentColor,
+        border = BorderStroke(
+            width = if (selected) HandadeulBorders.selectedWidth else HandadeulBorders.defaultWidth,
+            color = if (selected) colorScheme.primary else colorScheme.outlineVariant,
+        ),
+        tonalElevation = HandadeulElevation.flat,
+        shadowElevation = HandadeulElevation.flat,
+        modifier = modifier
+            .handadeulPressScale(
+                interactionSource = interactionSource,
+                targetScale = HandadeulMotion.PressScaleSubtle,
+            )
+            .defaultMinSize(minHeight = HandadeulSizes.minTouchTarget)
+            .semantics {
+                this.selected = selected
+                this.role = Role.Tab
+            },
+    ) {
+        Box(
+            modifier = Modifier.padding(
+                horizontal = HandadeulSpacing.md,
+                vertical = HandadeulSpacing.sm,
+            ),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                ),
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppendixReaderCard(
+    entry: AppendixEntry,
+    scriptureFontFamily: FontFamily,
+    effectiveScale: Float,
+    onCopy: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val extendedColors = HandadeulTheme.colors
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(HandadeulRadii.lg),
+        color = colorScheme.surface,
+        border = BorderStroke(
+            HandadeulBorders.defaultWidth,
+            colorScheme.outlineVariant,
+        ),
+        tonalElevation = HandadeulElevation.flat,
+        shadowElevation = HandadeulElevation.flat,
+    ) {
+        Column(
+            modifier = Modifier.padding(HandadeulSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.md),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = entry.title,
+                    style = HandadeulTheme.scriptureTypography.scriptureTitle.copy(
+                        fontFamily = scriptureFontFamily,
+                        fontWeight = FontWeight.Normal,
+                    ),
+                    color = colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                CompositionLocalProvider(
+                    LocalMinimumInteractiveComponentSize provides HandadeulSizes.noMinimumTouchSize,
+                ) {
+                    val copyInteractionSource = remember { MutableInteractionSource() }
+                    Surface(
+                        onClick = onCopy,
+                        interactionSource = copyInteractionSource,
+                        shape = HandadeulRadii.Chip,
+                        color = extendedColors.surfaceSubtle,
+                        tonalElevation = HandadeulElevation.flat,
+                        shadowElevation = HandadeulElevation.flat,
+                        modifier = Modifier
+                            .padding(start = HandadeulSpacing.sm)
+                            .handadeulPressScale(interactionSource = copyInteractionSource)
+                            .defaultMinSize(minHeight = HandadeulSizes.compactPillMinHeight),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(
+                                horizontal = HandadeulSpacing.sm,
+                                vertical = HandadeulSpacing.xxs,
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xxs),
+                        ) {
+                            Icon(
+                                painter = painterResource(Res.drawable.ic_content_copy),
+                                contentDescription = "복사",
+                                modifier = Modifier.size(HandadeulSizes.tabCloseIconSize),
+                                tint = colorScheme.primary,
+                            )
+                            Text(
+                                text = "복사",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colorScheme.primary,
+                            )
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(
+                thickness = HandadeulBorders.defaultWidth,
+                color = extendedColors.divider,
+            )
+
+            val bodyStyle = HandadeulTheme.scriptureTypography.scriptureBody.copy(
+                fontFamily = scriptureFontFamily,
+                fontSize = HandadeulTheme.scriptureTypography.scriptureBody.fontSize * effectiveScale,
+                lineHeight = HandadeulTheme.scriptureTypography.scriptureBody.lineHeight * effectiveScale,
+            )
+
+            when (entry.category) {
+                "RESPONSIVE" -> {
+                    val lines = entry.body.split('\n').filter { it.isNotBlank() }
+                    Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm)) {
+                        lines.forEach { rawLine ->
+                            val sepIdx = rawLine.indexOfFirst { it == ':' || it == '：' }
+                            val speaker = if (sepIdx > 0) rawLine.substring(0, sepIdx).trim() else null
+                            val textPart = if (sepIdx > 0) rawLine.substring(sepIdx + 1).trim() else rawLine
+                            val isCongregation = speaker != null && (
+                                speaker.contains("회중") ||
+                                    speaker.contains("Чуулган") ||
+                                    speaker.contains("Congregation") ||
+                                    speaker.contains("会衆") ||
+                                    speaker == "应" ||
+                                    speaker == "應"
+                                )
+                            Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xxs)) {
+                                if (speaker != null) {
+                                    Text(
+                                        text = speaker,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isCongregation) colorScheme.primary else extendedColors.textMuted,
+                                    )
+                                }
+                                Text(
+                                    text = textPart,
+                                    style = bodyStyle,
+                                    color = if (isCongregation) colorScheme.onSurface else colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                "LAW" -> {
+                    val lines = entry.body.split('\n').filter { it.isNotBlank() }
+                    Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm)) {
+                        lines.forEach { line ->
+                            Text(
+                                text = line,
+                                style = bodyStyle,
+                                color = colorScheme.onSurface,
+                            )
+                        }
+                    }
+                }
+
+                else -> {
+                    Text(
+                        text = entry.body,
+                        style = bodyStyle,
+                        color = colorScheme.onSurface,
+                    )
+                }
+            }
+        }
     }
 }
 

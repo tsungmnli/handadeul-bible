@@ -2,8 +2,6 @@ package com.tsungmn.handadeulbible.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -49,6 +47,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.tsungmn.handadeulbible.ui.screens.bible.VerseGroupPosition
 import com.tsungmn.handadeulbible.ui.theme.HandadeulBorders
 import com.tsungmn.handadeulbible.ui.theme.HandadeulElevation
+import com.tsungmn.handadeulbible.ui.theme.HandadeulMotion
 import com.tsungmn.handadeulbible.ui.theme.HandadeulRadii
 import com.tsungmn.handadeulbible.ui.theme.HandadeulScriptType
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSizes
@@ -123,12 +122,12 @@ fun VerseBlock(
             isBookmarked -> colorScheme.surface
             else -> colorScheme.background
         },
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = HandadeulMotion.colorSpec(),
         label = "verseContainerColor",
     )
     val primaryTextColor by animateColorAsState(
         targetValue = highlightColors?.content ?: colorScheme.onSurface,
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = HandadeulMotion.colorSpec(),
         label = "versePrimaryTextColor",
     )
     val secondaryTextColor by animateColorAsState(
@@ -137,7 +136,7 @@ fun VerseBlock(
         } else {
             colorScheme.onSurfaceVariant
         },
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = HandadeulMotion.colorSpec(),
         label = "verseSecondaryTextColor",
     )
     val border = if (selectionMode == VerseSelectionMode.Selected) {
@@ -214,13 +213,24 @@ fun VerseBlock(
                 AnimatedVisibility(
                     visible = isBookmarked,
                     enter = scaleIn(
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessMediumLow,
+                        animationSpec = HandadeulMotion.SpringSnappy,
+                    ) + fadeIn(
+                        animationSpec = tween(
+                            durationMillis = HandadeulMotion.DurationFast,
+                            easing = HandadeulMotion.EaseOutStrong,
                         ),
-                    ) + fadeIn(animationSpec = tween(durationMillis = 150)),
-                    exit = scaleOut(animationSpec = tween(durationMillis = 120)) +
-                        fadeOut(animationSpec = tween(durationMillis = 120)),
+                    ),
+                    exit = scaleOut(
+                        animationSpec = tween(
+                            durationMillis = HandadeulMotion.DurationInstant,
+                            easing = HandadeulMotion.EaseOutStrong,
+                        ),
+                    ) + fadeOut(
+                        animationSpec = tween(
+                            durationMillis = HandadeulMotion.DurationInstant,
+                            easing = HandadeulMotion.EaseOutStrong,
+                        ),
+                    ),
                 ) {
                     Icon(
                         painter = painterResource(Res.drawable.ic_bookmark),
@@ -285,7 +295,7 @@ fun VerseBlock(
                 val isSelected = selectionMode == VerseSelectionMode.Selected
                 val circleFill by animateColorAsState(
                     targetValue = if (isSelected) colorScheme.primary else colorScheme.surface.copy(alpha = 0f),
-                    animationSpec = tween(durationMillis = 160),
+                    animationSpec = HandadeulMotion.colorSpec(),
                     label = "verseCheckFill",
                 )
                 Box(
@@ -310,13 +320,24 @@ fun VerseBlock(
                     androidx.compose.animation.AnimatedVisibility(
                         visible = isSelected,
                         enter = scaleIn(
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                stiffness = Spring.StiffnessMedium,
+                            animationSpec = HandadeulMotion.SpringSnappy,
+                        ) + fadeIn(
+                            animationSpec = tween(
+                                durationMillis = HandadeulMotion.DurationInstant,
+                                easing = HandadeulMotion.EaseOutStrong,
                             ),
-                        ) + fadeIn(animationSpec = tween(durationMillis = 120)),
-                        exit = scaleOut(animationSpec = tween(durationMillis = 100)) +
-                            fadeOut(animationSpec = tween(durationMillis = 100)),
+                        ),
+                        exit = scaleOut(
+                            animationSpec = tween(
+                                durationMillis = HandadeulMotion.DurationInstant,
+                                easing = HandadeulMotion.EaseOutStrong,
+                            ),
+                        ) + fadeOut(
+                            animationSpec = tween(
+                                durationMillis = HandadeulMotion.DurationInstant,
+                                easing = HandadeulMotion.EaseOutStrong,
+                            ),
+                        ),
                     ) {
                         Icon(
                             painter = painterResource(Res.drawable.ic_check_small),

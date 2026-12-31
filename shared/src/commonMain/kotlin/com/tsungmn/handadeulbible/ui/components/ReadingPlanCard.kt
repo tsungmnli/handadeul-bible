@@ -1,14 +1,15 @@
 package com.tsungmn.handadeulbible.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -18,9 +19,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -32,10 +36,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.tsungmn.handadeulbible.ui.theme.HandadeulBorders
 import com.tsungmn.handadeulbible.ui.theme.HandadeulElevation
+import com.tsungmn.handadeulbible.ui.theme.HandadeulMotion
 import com.tsungmn.handadeulbible.ui.theme.HandadeulRadii
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSizes
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSpacing
 import com.tsungmn.handadeulbible.ui.theme.HandadeulTheme
+import com.tsungmn.handadeulbible.ui.theme.handadeulPressScale
 
 /**
  * 통독 방식 / 프리셋 선택 카드 (Figma: 통독 방식 카드)
@@ -53,7 +59,12 @@ fun ReadingPlanCard(
     val colorScheme = MaterialTheme.colorScheme
     val extendedColors = HandadeulTheme.colors
 
-    val containerColor = if (selected) extendedColors.selectedSurface else colorScheme.surface
+    val interactionSource = remember { MutableInteractionSource() }
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) extendedColors.selectedSurface else colorScheme.surface,
+        animationSpec = HandadeulMotion.colorSpec(),
+        label = "readingPlanCardContainer",
+    )
     val border = if (selected) {
         BorderStroke(HandadeulBorders.selectedWidth, colorScheme.primary)
     } else {
@@ -69,7 +80,13 @@ fun ReadingPlanCard(
         border = border,
         tonalElevation = HandadeulElevation.flat,
         shadowElevation = HandadeulElevation.flat,
+        interactionSource = interactionSource,
         modifier = modifier
+            .handadeulPressScale(
+                interactionSource = interactionSource,
+                enabled = enabled,
+                targetScale = HandadeulMotion.PressScaleSubtle,
+            )
             .fillMaxWidth()
             .defaultMinSize(minHeight = HandadeulSizes.readingPlanCardMinHeight)
             .semantics {
@@ -143,15 +160,30 @@ fun FiveStepProgressBar(
     val targetProgress = clampedStep.toFloat() / safeTotal.toFloat()
     val animatedProgress by animateFloatAsState(
         targetValue = targetProgress,
+        animationSpec = tween(
+            durationMillis = HandadeulMotion.DurationStandard,
+            easing = HandadeulMotion.EaseOutStrong,
+        ),
         label = "stepProgressFill",
     )
+    val trackColor = HandadeulTheme.colors.progressTrack
+    val fillColor = MaterialTheme.colorScheme.primary
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(HandadeulSizes.progressBarHeight)
             .clip(HandadeulRadii.ProgressTrack)
-            .background(HandadeulTheme.colors.progressTrack)
+            .drawBehind {
+                drawRect(color = trackColor)
+                val fillWidth = size.width * animatedProgress.coerceIn(0f, 1f)
+                if (fillWidth > 0f) {
+                    drawRect(
+                        color = fillColor,
+                        size = Size(width = fillWidth, height = size.height),
+                    )
+                }
+            }
             .semantics {
                 progressBarRangeInfo = ProgressBarRangeInfo(
                     current = clampedStep.toFloat(),
@@ -159,15 +191,7 @@ fun FiveStepProgressBar(
                     steps = (safeTotal - 1).coerceAtLeast(0),
                 )
             },
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(animatedProgress)
-                .fillMaxHeight()
-                .clip(HandadeulRadii.ProgressTrack)
-                .background(MaterialTheme.colorScheme.primary),
-        )
-    }
+    )
 }
 
 @Preview

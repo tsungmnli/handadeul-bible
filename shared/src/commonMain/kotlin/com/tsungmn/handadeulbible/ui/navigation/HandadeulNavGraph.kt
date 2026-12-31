@@ -2,11 +2,12 @@ package com.tsungmn.handadeulbible.ui.navigation
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
@@ -14,15 +15,21 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -32,8 +39,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +64,7 @@ import com.tsungmn.handadeulbible.core.di.HandadeulContainer
 import com.tsungmn.handadeulbible.core.network.LocalVaultCloudSyncService
 import com.tsungmn.handadeulbible.core.platform.PlatformBackHandler
 import com.tsungmn.handadeulbible.core.platform.PlatformKeepScreenOn
+import com.tsungmn.handadeulbible.core.platform.PlatformSystemBarsAppearance
 import com.tsungmn.handadeulbible.core.platform.createPlatformBackupFileHandler
 import com.tsungmn.handadeulbible.domain.BibleCopyFormatSettings
 import com.tsungmn.handadeulbible.domain.UserPreferenceKeys
@@ -75,6 +83,8 @@ import com.tsungmn.handadeulbible.domain.model.WorshipType
 import com.tsungmn.handadeulbible.ui.components.ClipChip
 import com.tsungmn.handadeulbible.ui.components.GlobalMiniPlayer
 import com.tsungmn.handadeulbible.ui.components.HandadeulBottomBar
+import com.tsungmn.handadeulbible.ui.components.HandadeulNavigationRail
+import com.tsungmn.handadeulbible.ui.components.LocalBottomChromeInset
 import com.tsungmn.handadeulbible.ui.components.LocalMiniPlayerInset
 import com.tsungmn.handadeulbible.ui.components.HandadeulEmptyState
 import com.tsungmn.handadeulbible.ui.components.HandadeulTab
@@ -115,6 +125,7 @@ import com.tsungmn.handadeulbible.ui.screens.recording.SermonDetailScreen
 import com.tsungmn.handadeulbible.ui.screens.settings.SettingsScreen
 import com.tsungmn.handadeulbible.ui.theme.HandadeulBorders
 import com.tsungmn.handadeulbible.ui.theme.HandadeulElevation
+import com.tsungmn.handadeulbible.ui.theme.HandadeulMotion
 import com.tsungmn.handadeulbible.ui.theme.HandadeulRadii
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSizes
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSpacing
@@ -281,7 +292,7 @@ fun HandadeulAppShell(
             userRepository = repositories.user,
         )
     }
-    val hymnUiState by hymnViewModel.uiState.collectAsState()
+    val hymnUiState by hymnViewModel.uiState.collectAsStateWithLifecycle()
     val backupHandler = remember { createPlatformBackupFileHandler() }
     val cloudSyncService = remember(backupHandler) { LocalVaultCloudSyncService(backupHandler) }
     var cloudSyncState by remember { mutableStateOf(CloudSyncUiState()) }
@@ -289,13 +300,13 @@ fun HandadeulAppShell(
     var backupStatusMessage by remember { mutableStateOf<String?>(null) }
     var backupStatusIsError by remember { mutableStateOf(false) }
 
-    val readingPlanUiState by readingPlanViewModel.uiState.collectAsState()
-    val recorderSnapshot by recordingViewModel.recorderState.collectAsState()
-    val playbackSnapshot by recordingViewModel.playbackState.collectAsState()
-    val speechSnapshot by recordingViewModel.speechState.collectAsState()
-    val recordingListState by recordingViewModel.listUiState.collectAsState()
-    val activeDraft by recordingViewModel.activeDraft.collectAsState()
-    val sermonDetailState by recordingViewModel.detailUiState.collectAsState()
+    val readingPlanUiState by readingPlanViewModel.uiState.collectAsStateWithLifecycle()
+    val recorderSnapshot by recordingViewModel.recorderState.collectAsStateWithLifecycle()
+    val playbackSnapshot by recordingViewModel.playbackState.collectAsStateWithLifecycle()
+    val speechSnapshot by recordingViewModel.speechState.collectAsStateWithLifecycle()
+    val recordingListState by recordingViewModel.listUiState.collectAsStateWithLifecycle()
+    val activeDraft by recordingViewModel.activeDraft.collectAsStateWithLifecycle()
+    val sermonDetailState by recordingViewModel.detailUiState.collectAsStateWithLifecycle()
     val isLiveRecording = recorderSnapshot.state == RecorderState.RECORDING ||
         recorderSnapshot.state == RecorderState.PAUSED
 
@@ -388,6 +399,12 @@ fun HandadeulAppShell(
         }
     }
 
+    LaunchedEffect(selectedTab, isLiveRecording) {
+        if (isLiveRecording) {
+            recordingViewModel.ensureLiveSttRunning(appState.uiLanguageCode)
+        }
+    }
+
     LaunchedEffect(exitBackArmed) {
         if (exitBackArmed) {
             kotlinx.coroutines.delay(2000L)
@@ -413,6 +430,7 @@ fun HandadeulAppShell(
     }
 
     PlatformKeepScreenOn(enabled = appState.isWorshipMode)
+    PlatformSystemBarsAppearance(darkTheme = effectiveDark)
 
     HandadeulTheme(darkTheme = effectiveDark) {
         Surface(
@@ -423,13 +441,41 @@ fun HandadeulAppShell(
                 navController = navController,
                 startDestination = HandadeulRoute.MainTabs,
                 modifier = Modifier.fillMaxSize(),
-                enterTransition = { fadeIn(animationSpec = tween(durationMillis = 220)) },
-                exitTransition = { fadeOut(animationSpec = tween(durationMillis = 220)) },
-                popEnterTransition = { fadeIn(animationSpec = tween(durationMillis = 220)) },
-                popExitTransition = { fadeOut(animationSpec = tween(durationMillis = 220)) },
+                enterTransition = {
+                    fadeIn(
+                        animationSpec = tween(
+                            durationMillis = HandadeulMotion.DurationStandard,
+                            easing = HandadeulMotion.EaseOutStrong,
+                        ),
+                    )
+                },
+                exitTransition = {
+                    fadeOut(
+                        animationSpec = tween(
+                            durationMillis = HandadeulMotion.DurationFast,
+                            easing = HandadeulMotion.EaseOutStrong,
+                        ),
+                    )
+                },
+                popEnterTransition = {
+                    fadeIn(
+                        animationSpec = tween(
+                            durationMillis = HandadeulMotion.DurationStandard,
+                            easing = HandadeulMotion.EaseOutStrong,
+                        ),
+                    )
+                },
+                popExitTransition = {
+                    fadeOut(
+                        animationSpec = tween(
+                            durationMillis = HandadeulMotion.DurationFast,
+                            easing = HandadeulMotion.EaseOutStrong,
+                        ),
+                    )
+                },
             ) {
                 composable<HandadeulRoute.MainTabs> {
-                    val bibleUiState by bibleViewModel.uiState.collectAsState()
+                    val bibleUiState by bibleViewModel.uiState.collectAsStateWithLifecycle()
                     val bibleSuccess = (bibleUiState as? BibleUiState.Success)?.content
                     val isBibleVerseSelecting = selectedTab == HandadeulTab.BIBLE &&
                         (bibleSuccess?.selectedVerses?.isNotEmpty() == true)
@@ -478,6 +524,10 @@ fun HandadeulAppShell(
                     val hideBottomBar = isBibleVerseSelecting ||
                         (selectedTab == HandadeulTab.BIBLE && isBibleAutoScrolling) ||
                         (selectedTab == HandadeulTab.BIBLE && bibleSuccess?.isSplitMode == true)
+                    // 넓은 화면의 좌측 내비게이션 레일은 구절 선택 중에도 숨기지 않아 탭 이동 맥락을 유지합니다.
+                    val hideNavigationRail =
+                        (selectedTab == HandadeulTab.BIBLE && isBibleAutoScrolling) ||
+                            (selectedTab == HandadeulTab.BIBLE && bibleSuccess?.isSplitMode == true)
                     val isSermonPlayingSession = playbackSnapshot.audioPath != null &&
                         (playbackSnapshot.isPlaying || playbackSnapshot.positionMs > 0L)
                     val currentHymn = hymnUiState.currentHymn
@@ -513,32 +563,105 @@ fun HandadeulAppShell(
                         }
                         else -> appState.miniPlayer
                     }
-                    val miniPlayerInset by animateDpAsState(
-                        targetValue = if (effectiveMiniPlayer.isVisible && !hideBottomBar) {
-                            HandadeulSizes.miniPlayerHeight
-                        } else {
-                            HandadeulElevation.flat
-                        },
-                        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
-                        label = "GlobalMiniPlayerInset",
-                    )
 
-                    Box(
+                    BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(MaterialTheme.colorScheme.background),
                     ) {
-                        CompositionLocalProvider(LocalMiniPlayerInset provides miniPlayerInset) {
-                        Crossfade(
-                            targetState = selectedTab,
-                            animationSpec = tween(durationMillis = 220),
-                            label = "MainTabCrossfade",
-                            modifier = Modifier.fillMaxSize(),
-                        ) { tab ->
-                            tabStateHolder.SaveableStateProvider(key = tab) {
-                                when (tab) {
-                                    HandadeulTab.HOME -> {
-                                        val homeUiState by homeViewModel.uiState.collectAsState()
+                        val isWideLayout = maxWidth >= HandadeulSizes.adaptiveWideBreakpoint
+                        val bottomChromeInset = if (isWideLayout) {
+                            HandadeulElevation.flat
+                        } else {
+                            HandadeulSizes.bottomBarHeight
+                        }
+                        val miniPlayerInset by animateDpAsState(
+                            targetValue = if (effectiveMiniPlayer.isVisible && !hideBottomBar) {
+                                HandadeulSizes.miniPlayerHeight
+                            } else {
+                                HandadeulElevation.flat
+                            },
+                            animationSpec = tween(
+                                durationMillis = HandadeulMotion.DurationStandard,
+                                easing = HandadeulMotion.EaseOutStrong,
+                            ),
+                            label = "GlobalMiniPlayerInset",
+                        )
+
+                        val renderMiniPlayer: @Composable (Boolean, Boolean) -> Unit = { visible, applyNavBarPadding ->
+                            GlobalMiniPlayer(
+                                visible = visible,
+                                title = effectiveMiniPlayer.title,
+                                subtitle = effectiveMiniPlayer.subtitle,
+                                isPlaying = effectiveMiniPlayer.isPlaying,
+                                supportsLyricMode = effectiveMiniPlayer.supportsLyricMode,
+                                isWithLyrics = effectiveMiniPlayer.isWithLyrics,
+                                applyNavigationBarPadding = applyNavBarPadding,
+                                onToggleLyricMode = {
+                                    if (hymnUiState.hasActivePlaybackSession) {
+                                        hymnViewModel.toggleLyricMode()
+                                    } else {
+                                        appState = appState.copy(
+                                            miniPlayer = appState.miniPlayer.copy(
+                                                isWithLyrics = !appState.miniPlayer.isWithLyrics,
+                                            ),
+                                        )
+                                    }
+                                },
+                                onTogglePlayPause = {
+                                    when {
+                                        isSermonPlayingSession -> recordingViewModel.togglePlayPauseDetail()
+                                        hymnUiState.hasActivePlaybackSession -> hymnViewModel.togglePlayPause()
+                                        else -> appState = appState.copy(
+                                            miniPlayer = appState.miniPlayer.copy(
+                                                isPlaying = !appState.miniPlayer.isPlaying,
+                                            ),
+                                        )
+                                    }
+                                },
+                                onClose = {
+                                    when {
+                                        isSermonPlayingSession -> recordingViewModel.stopAudioPlayback()
+                                        hymnUiState.hasActivePlaybackSession -> hymnViewModel.stopPlayback()
+                                        else -> appState = appState.copy(
+                                            miniPlayer = appState.miniPlayer.copy(
+                                                isVisible = false,
+                                                isPlaying = false,
+                                            ),
+                                        )
+                                    }
+                                },
+                                onOpenPlayer = {
+                                    if (isSermonPlayingSession) {
+                                        val activeId = (sermonDetailState as? com.tsungmn.handadeulbible.ui.screens.recording.SermonDetailUiState.Success)
+                                            ?.detail?.sermon?.id
+                                        if (activeId != null) {
+                                            navController.navigate(HandadeulRoute.SermonDetail(activeId))
+                                        } else {
+                                            navigateToTab(HandadeulTab.RECORDING)
+                                        }
+                                    } else {
+                                        hymnScrollToTopTrigger += 1
+                                        navigateToTab(HandadeulTab.HYMN)
+                                    }
+                                },
+                            )
+                        }
+
+                        val renderMainTabContent: @Composable () -> Unit = {
+                            Crossfade(
+                                targetState = selectedTab,
+                                animationSpec = tween(
+                                    durationMillis = HandadeulMotion.DurationStandard,
+                                    easing = HandadeulMotion.EaseOutStrong,
+                                ),
+                                label = "MainTabCrossfade",
+                                modifier = Modifier.fillMaxSize(),
+                            ) { tab ->
+                                tabStateHolder.SaveableStateProvider(key = tab) {
+                                    when (tab) {
+                                        HandadeulTab.HOME -> {
+                                            val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
                                         HomeScreen(
                                             uiState = homeUiState,
                                             scriptureScale = scriptureScale,
@@ -776,113 +899,150 @@ fun HandadeulAppShell(
                         }
                         }
 
-                        // 구절 선택/자동 스크롤/화면 분할 중에는 하단 4탭 바가 레이아웃 리사이즈 없이 오버레이로 자연스럽게 퇴장
-                        AnimatedVisibility(
-                            visible = !hideBottomBar,
-                            enter = slideInVertically(
-                                animationSpec = tween(
-                                    durationMillis = 220,
-                                    delayMillis = 60,
-                                    easing = FastOutSlowInEasing,
-                                ),
-                            ) { it } + fadeIn(
-                                animationSpec = tween(durationMillis = 180, delayMillis = 60),
-                            ),
-                            exit = slideOutVertically(
-                                animationSpec = tween(
-                                    durationMillis = 180,
-                                    easing = FastOutSlowInEasing,
-                                ),
-                            ) { it } + fadeOut(
-                                animationSpec = tween(durationMillis = 150),
-                            ),
-                            modifier = Modifier.align(Alignment.BottomCenter),
+                        CompositionLocalProvider(
+                            LocalMiniPlayerInset provides miniPlayerInset,
+                            LocalBottomChromeInset provides bottomChromeInset,
                         ) {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                GlobalMiniPlayer(
-                                    visible = effectiveMiniPlayer.isVisible,
-                                    title = effectiveMiniPlayer.title,
-                                    subtitle = effectiveMiniPlayer.subtitle,
-                                    isPlaying = effectiveMiniPlayer.isPlaying,
-                                    supportsLyricMode = effectiveMiniPlayer.supportsLyricMode,
-                                    isWithLyrics = effectiveMiniPlayer.isWithLyrics,
-                                    onToggleLyricMode = {
-                                        if (hymnUiState.hasActivePlaybackSession) {
-                                            hymnViewModel.toggleLyricMode()
-                                        } else {
-                                            appState = appState.copy(
-                                                miniPlayer = appState.miniPlayer.copy(
-                                                    isWithLyrics = !appState.miniPlayer.isWithLyrics,
-                                                ),
-                                            )
-                                        }
-                                    },
-                                    onTogglePlayPause = {
-                                        when {
-                                            isSermonPlayingSession -> recordingViewModel.togglePlayPauseDetail()
-                                            hymnUiState.hasActivePlaybackSession -> hymnViewModel.togglePlayPause()
-                                            else -> appState = appState.copy(
-                                                miniPlayer = appState.miniPlayer.copy(
-                                                    isPlaying = !appState.miniPlayer.isPlaying,
-                                                ),
-                                            )
-                                        }
-                                    },
-                                    onClose = {
-                                        when {
-                                            isSermonPlayingSession -> recordingViewModel.stopAudioPlayback()
-                                            hymnUiState.hasActivePlaybackSession -> hymnViewModel.stopPlayback()
-                                            else -> appState = appState.copy(
-                                                miniPlayer = appState.miniPlayer.copy(
-                                                    isVisible = false,
-                                                    isPlaying = false,
-                                                ),
-                                            )
-                                        }
-                                    },
-                                    onOpenPlayer = {
-                                        if (isSermonPlayingSession) {
-                                            val activeId = (sermonDetailState as? com.tsungmn.handadeulbible.ui.screens.recording.SermonDetailUiState.Success)
-                                                ?.detail?.sermon?.id
-                                            if (activeId != null) {
-                                                navController.navigate(HandadeulRoute.SermonDetail(activeId))
-                                            } else {
-                                                navigateToTab(HandadeulTab.RECORDING)
-                                            }
-                                        } else {
-                                            hymnScrollToTopTrigger += 1
-                                            navigateToTab(HandadeulTab.HYMN)
-                                        }
-                                    },
-                                )
+                            if (isWideLayout) {
+                                Row(modifier = Modifier.fillMaxSize()) {
+                                    AnimatedVisibility(
+                                        visible = !hideNavigationRail,
+                                        enter = expandHorizontally(
+                                            animationSpec = tween(
+                                                durationMillis = HandadeulMotion.DurationStandard,
+                                                easing = HandadeulMotion.EaseOutStrong,
+                                            ),
+                                        ) + fadeIn(
+                                            animationSpec = tween(
+                                                durationMillis = HandadeulMotion.DurationFast,
+                                                easing = HandadeulMotion.EaseOutStrong,
+                                            ),
+                                        ),
+                                        exit = shrinkHorizontally(
+                                            animationSpec = tween(
+                                                durationMillis = HandadeulMotion.DurationFast,
+                                                easing = HandadeulMotion.EaseOutStrong,
+                                            ),
+                                        ) + fadeOut(
+                                            animationSpec = tween(
+                                                durationMillis = HandadeulMotion.DurationInstant,
+                                                easing = HandadeulMotion.EaseOutStrong,
+                                            ),
+                                        ),
+                                    ) {
+                                        HandadeulNavigationRail(
+                                            selectedTab = selectedTab,
+                                            onTabSelected = ::navigateToTab,
+                                            isRecordingActive = isLiveRecording || appState.isRecordingActive,
+                                        )
+                                    }
 
-                                HandadeulBottomBar(
-                                    selectedTab = selectedTab,
-                                    onTabSelected = ::navigateToTab,
-                                    isRecordingActive = isLiveRecording || appState.isRecordingActive,
-                                )
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .let { paneModifier ->
+                                                if (!hideNavigationRail) {
+                                                    paneModifier.consumeWindowInsets(
+                                                        WindowInsets.safeDrawing.only(WindowInsetsSides.Start),
+                                                    )
+                                                } else {
+                                                    paneModifier
+                                                }
+                                            },
+                                    ) {
+                                        renderMainTabContent()
+
+                                        Box(modifier = Modifier.align(Alignment.BottomCenter)) {
+                                            renderMiniPlayer(effectiveMiniPlayer.isVisible && !hideBottomBar, true)
+                                        }
+
+                                        HandadeulToastHost(
+                                            toast = if (exitBackArmed) {
+                                                HandadeulToastData(message = "한 번 더 누르면 앱이 종료됩니다.")
+                                            } else null,
+                                            modifier = Modifier
+                                                .align(Alignment.BottomCenter)
+                                                .padding(
+                                                    start = HandadeulSpacing.md,
+                                                    end = HandadeulSpacing.md,
+                                                    bottom = LocalBottomChromeInset.current +
+                                                        LocalMiniPlayerInset.current +
+                                                        navBarBottom +
+                                                        HandadeulSpacing.md,
+                                                ),
+                                        )
+                                    }
+                                }
+                            } else {
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    renderMainTabContent()
+
+                                    // 구절 선택/자동 스크롤/화면 분할 중에는 하단 4탭 바가 레이아웃 리사이즈 없이 오버레이로 자연스럽게 퇴장
+                                    AnimatedVisibility(
+                                        visible = !hideBottomBar,
+                                        enter = slideInVertically(
+                                            animationSpec = tween(
+                                                durationMillis = HandadeulMotion.DurationStandard,
+                                                delayMillis = 60,
+                                                easing = HandadeulMotion.EaseOutStrong,
+                                            ),
+                                        ) { it } + fadeIn(
+                                            animationSpec = tween(
+                                                durationMillis = HandadeulMotion.DurationFast,
+                                                delayMillis = 60,
+                                                easing = HandadeulMotion.EaseOutStrong,
+                                            ),
+                                        ),
+                                        exit = slideOutVertically(
+                                            animationSpec = tween(
+                                                durationMillis = HandadeulMotion.DurationFast,
+                                                easing = HandadeulMotion.EaseOutStrong,
+                                            ),
+                                        ) { it } + fadeOut(
+                                            animationSpec = tween(
+                                                durationMillis = HandadeulMotion.DurationInstant,
+                                                easing = HandadeulMotion.EaseOutStrong,
+                                            ),
+                                        ),
+                                        modifier = Modifier.align(Alignment.BottomCenter),
+                                    ) {
+                                        Column(modifier = Modifier.fillMaxWidth()) {
+                                            renderMiniPlayer(effectiveMiniPlayer.isVisible, false)
+
+                                            HandadeulBottomBar(
+                                                selectedTab = selectedTab,
+                                                onTabSelected = ::navigateToTab,
+                                                isRecordingActive = isLiveRecording || appState.isRecordingActive,
+                                            )
+                                        }
+                                    }
+
+                                    // 앱 종료 확인 토스트 (홈에서 1회 뒤로가기)
+                                    HandadeulToastHost(
+                                        toast = if (exitBackArmed) {
+                                            HandadeulToastData(message = "한 번 더 누르면 앱이 종료됩니다.")
+                                        } else null,
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .padding(
+                                                start = HandadeulSpacing.md,
+                                                end = HandadeulSpacing.md,
+                                                bottom = LocalBottomChromeInset.current +
+                                                    LocalMiniPlayerInset.current +
+                                                    navBarBottom +
+                                                    HandadeulSpacing.md,
+                                            ),
+                                    )
+                                }
                             }
                         }
-
-                        // 앱 종료 확인 토스트 (홈에서 1회 뒤로가기)
-                        HandadeulToastHost(
-                            toast = if (exitBackArmed) {
-                                HandadeulToastData(message = "한 번 더 누르면 앱이 종료됩니다.")
-                            } else null,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(
-                                    start = HandadeulSpacing.md,
-                                    end = HandadeulSpacing.md,
-                                    bottom = HandadeulSizes.bottomBarHeight + navBarBottom + HandadeulSpacing.md,
-                                ),
-                        )
                     }
                 }
 
                 composable<HandadeulRoute.BibleSearch> {
                     PlatformBackHandler(enabled = true) { navController.popBackStack() }
-                    val bibleUiState by bibleViewModel.uiState.collectAsState()
+                    val bibleUiState by bibleViewModel.uiState.collectAsStateWithLifecycle()
                     val success = (bibleUiState as? BibleUiState.Success)?.content
                     if (success != null) {
                         val activeSecondary = success.secondaryPane
@@ -924,7 +1084,7 @@ fun HandadeulAppShell(
 
                 composable<HandadeulRoute.BibleTranslations> {
                     PlatformBackHandler(enabled = true) { navController.popBackStack() }
-                    val bibleUiState by bibleViewModel.uiState.collectAsState()
+                    val bibleUiState by bibleViewModel.uiState.collectAsStateWithLifecycle()
                     val success = (bibleUiState as? BibleUiState.Success)?.content
                     if (success != null) {
                         val activeSecondary = success.secondaryPane
@@ -965,7 +1125,7 @@ fun HandadeulAppShell(
                 }
 
                 composable<HandadeulRoute.BibleBookIntro> {
-                    val bibleUiState by bibleViewModel.uiState.collectAsState()
+                    val bibleUiState by bibleViewModel.uiState.collectAsStateWithLifecycle()
                     val success = (bibleUiState as? BibleUiState.Success)?.content
                     if (success != null) {
                         BibleBookIntroScreen(
@@ -985,7 +1145,7 @@ fun HandadeulAppShell(
                 }
 
                 composable<HandadeulRoute.BibleMemoEditor> {
-                    val bibleUiState by bibleViewModel.uiState.collectAsState()
+                    val bibleUiState by bibleViewModel.uiState.collectAsStateWithLifecycle()
                     val session = (bibleUiState as? BibleUiState.Success)?.content?.memoEditorSession
                     if (session != null) {
                         BibleMemoEditorScreen(
@@ -1011,6 +1171,9 @@ fun HandadeulAppShell(
                 }
 
                 composable<HandadeulRoute.ActiveRecording> {
+                    LaunchedEffect(Unit) {
+                        recordingViewModel.ensureLiveSttRunning(appState.uiLanguageCode)
+                    }
                     val listSuccess = (recordingListState as? RecordingListUiState.Success)?.content
                     val speakers = listSuccess?.recentSpeakers.orEmpty()
                     val worshipTypes = listSuccess?.availableWorshipTypes ?: WorshipType.DEFAULTS
@@ -1111,7 +1274,7 @@ fun HandadeulAppShell(
                 composable<HandadeulRoute.BiblePassagePicker> { entry ->
                     val route = entry.toRoute<HandadeulRoute.BiblePassagePicker>()
                     PlatformBackHandler(enabled = true) { navController.popBackStack() }
-                    val bibleUiState by bibleViewModel.uiState.collectAsState()
+                    val bibleUiState by bibleViewModel.uiState.collectAsStateWithLifecycle()
                     val success = (bibleUiState as? BibleUiState.Success)?.content
                     if (success != null) {
                         BibleSearchScreen(
@@ -1201,9 +1364,10 @@ fun HandadeulAppShell(
                 }
 
                 composable<HandadeulRoute.ReadingPlanWizard> {
+                    val bibleUiState by bibleViewModel.uiState.collectAsStateWithLifecycle()
                     val books = (readingPlanUiState as? ReadingPlanUiState.Success)
                         ?.content?.availableBooks
-                        ?: (bibleViewModel.uiState.collectAsState().value as? BibleUiState.Success)
+                        ?: (bibleUiState as? BibleUiState.Success)
                             ?.content?.availableBooks.orEmpty()
                     ReadingPlanWizardScreen(
                         availableBooks = books,
@@ -1226,7 +1390,7 @@ fun HandadeulAppShell(
                 }
 
                 composable<HandadeulRoute.Appendix> {
-                    val appendixUiState by appendixViewModel.uiState.collectAsState()
+                    val appendixUiState by appendixViewModel.uiState.collectAsStateWithLifecycle()
                     AppendixScreen(
                         uiState = appendixUiState,
                         baseScriptureScale = scriptureScale,

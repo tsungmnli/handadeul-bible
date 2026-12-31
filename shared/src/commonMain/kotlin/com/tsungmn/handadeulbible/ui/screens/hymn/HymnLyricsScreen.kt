@@ -42,6 +42,7 @@ import com.tsungmn.handadeulbible.core.platform.PlatformBackHandler
 import com.tsungmn.handadeulbible.domain.hymn.HymnLyricsExpander
 import com.tsungmn.handadeulbible.domain.hymn.HymnLyricsSection
 import com.tsungmn.handadeulbible.domain.hymn.HymnLyricsSectionKind
+import com.tsungmn.handadeulbible.ui.components.AdaptiveContentContainer
 import com.tsungmn.handadeulbible.ui.components.ClipChip
 import com.tsungmn.handadeulbible.ui.components.HandadeulTopBar
 import com.tsungmn.handadeulbible.ui.components.horizontalSafeDrawingPadding
@@ -129,12 +130,17 @@ fun HymnLyricsScreen(
                 HymnLyricsExpander.expandLinear(hymn.lyrics)
             }
 
-            Column(
+            AdaptiveContentContainer(
+                maxWidth = HandadeulSizes.readableMaxWidth,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .horizontalSafeDrawingPadding(),
+            ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .horizontalSafeDrawingPadding()
                     .padding(
                         horizontal = HandadeulSpacing.screenHorizontal,
                         vertical = HandadeulSpacing.md,
@@ -268,6 +274,7 @@ fun HymnLyricsScreen(
                         )
                     }
                 }
+            }
             }
         }
 

@@ -7,6 +7,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
+@Immutable
 @Serializable
 data class TranslatedSermonSummary(
     val languageCode: String,
@@ -17,6 +18,7 @@ data class TranslatedSermonSummary(
     val isManualEdited: Boolean = false,
 )
 
+@Immutable
 @Serializable
 data class SermonAiSummary(
     val version: Int = 1,

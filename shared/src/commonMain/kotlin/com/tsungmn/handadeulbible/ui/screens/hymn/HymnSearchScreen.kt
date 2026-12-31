@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.tsungmn.handadeulbible.core.platform.PlatformBackHandler
 import com.tsungmn.handadeulbible.domain.model.HymnItem
+import com.tsungmn.handadeulbible.ui.components.AdaptiveContentContainer
 import com.tsungmn.handadeulbible.ui.components.ClipChip
 import com.tsungmn.handadeulbible.ui.components.HandadeulEmptyState
 import com.tsungmn.handadeulbible.ui.components.HandadeulTextField
@@ -119,18 +120,28 @@ fun HymnSearchScreen(
             }
         }
 
-        // 100단위 퀵점프 칩 (가로 스크롤)
-        LazyRow(
+        AdaptiveContentContainer(
+            maxWidth = HandadeulSizes.readableMaxWidth,
             modifier = Modifier
+                .weight(1f)
                 .fillMaxWidth()
                 .horizontalSafeDrawingPadding(),
+        ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+        // 100단위 퀵점프 칩 (가로 스크롤)
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(
                 horizontal = HandadeulSpacing.screenHorizontal,
                 vertical = HandadeulSpacing.xs,
             ),
             horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
         ) {
-            items(hundredRanges, key = { it.first ?: -1 }) { (range, label) ->
+            items(
+                items = hundredRanges,
+                key = { it.first ?: -1 },
+                contentType = { "hundred_range_chip" },
+            ) { (range, label) ->
                 ClipChip(
                     text = label,
                     selected = uiState.selectedHundredRange == range,
@@ -143,19 +154,16 @@ fun HymnSearchScreen(
             text = if (showingRecent) "최근" else "검색 결과 ${displayItems.size}곡",
             style = MaterialTheme.typography.titleMedium,
             color = colorScheme.onBackground,
-            modifier = Modifier
-                .horizontalSafeDrawingPadding()
-                .padding(
-                    horizontal = HandadeulSpacing.screenHorizontal,
-                    vertical = HandadeulSpacing.sm,
-                ),
+            modifier = Modifier.padding(
+                horizontal = HandadeulSpacing.screenHorizontal,
+                vertical = HandadeulSpacing.sm,
+            ),
         )
 
         if (displayItems.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .horizontalSafeDrawingPadding()
                     .padding(horizontal = HandadeulSpacing.screenHorizontal),
                 contentAlignment = Alignment.Center,
             ) {
@@ -167,16 +175,18 @@ fun HymnSearchScreen(
             }
         } else {
             LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .horizontalSafeDrawingPadding(),
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     horizontal = HandadeulSpacing.screenHorizontal,
                     vertical = HandadeulSpacing.xs,
                 ),
                 verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
             ) {
-                items(displayItems, key = { it.id }) { hymn ->
+                items(
+                    items = displayItems,
+                    key = { it.id },
+                    contentType = { "hymn_search_row" },
+                ) { hymn ->
                     HymnSearchRow(
                         hymn = hymn,
                         isFavorite = hymn.id in uiState.favoriteIds,
@@ -189,6 +199,8 @@ fun HymnSearchScreen(
                     )
                 }
             }
+        }
+        }
         }
     }
 }

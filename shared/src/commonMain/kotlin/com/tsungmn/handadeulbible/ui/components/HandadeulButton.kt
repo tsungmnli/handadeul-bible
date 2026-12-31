@@ -1,6 +1,8 @@
 package com.tsungmn.handadeulbible.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,6 +20,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -28,10 +32,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.tsungmn.handadeulbible.ui.theme.HandadeulBorders
 import com.tsungmn.handadeulbible.ui.theme.HandadeulElevation
+import com.tsungmn.handadeulbible.ui.theme.HandadeulMotion
 import com.tsungmn.handadeulbible.ui.theme.HandadeulRadii
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSizes
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSpacing
 import com.tsungmn.handadeulbible.ui.theme.HandadeulTheme
+import com.tsungmn.handadeulbible.ui.theme.handadeulPressScale
 import handadeul_bible.shared.generated.resources.Res
 import handadeul_bible.shared.generated.resources.ic_check
 import org.jetbrains.compose.resources.DrawableResource
@@ -67,7 +73,9 @@ fun HandadeulButton(
     val effectiveVariant = if (enabled) variant else HandadeulButtonVariant.Disabled
     val isInteractive = enabled && !isLoading
 
-    val containerColor = when (effectiveVariant) {
+    val interactionSource = remember { MutableInteractionSource() }
+
+    val targetContainerColor = when (effectiveVariant) {
         HandadeulButtonVariant.Confirm -> colorScheme.primary
         HandadeulButtonVariant.Disabled -> extendedColors.disabledPrimaryContainer
         HandadeulButtonVariant.Default -> colorScheme.surface
@@ -75,8 +83,13 @@ fun HandadeulButton(
         HandadeulButtonVariant.Selected -> extendedColors.selectedButtonSurface
         HandadeulButtonVariant.Destructive -> extendedColors.recordingAccent
     }
+    val containerColor by animateColorAsState(
+        targetValue = targetContainerColor,
+        animationSpec = HandadeulMotion.colorSpec(),
+        label = "handadeulButtonContainer",
+    )
 
-    val contentColor = when (effectiveVariant) {
+    val targetContentColor = when (effectiveVariant) {
         HandadeulButtonVariant.Confirm -> colorScheme.onPrimary
         HandadeulButtonVariant.Disabled -> extendedColors.disabledPrimaryContent
         HandadeulButtonVariant.Default -> colorScheme.onSurface
@@ -84,6 +97,11 @@ fun HandadeulButton(
         HandadeulButtonVariant.Selected -> colorScheme.onSurface
         HandadeulButtonVariant.Destructive -> colorScheme.onError
     }
+    val contentColor by animateColorAsState(
+        targetValue = targetContentColor,
+        animationSpec = HandadeulMotion.colorSpec(),
+        label = "handadeulButtonContent",
+    )
 
     val border = when (effectiveVariant) {
         HandadeulButtonVariant.Selected -> BorderStroke(
@@ -112,7 +130,12 @@ fun HandadeulButton(
         border = border,
         tonalElevation = HandadeulElevation.flat,
         shadowElevation = HandadeulElevation.flat,
+        interactionSource = interactionSource,
         modifier = modifier
+            .handadeulPressScale(
+                interactionSource = interactionSource,
+                enabled = isInteractive,
+            )
             .defaultMinSize(minHeight = HandadeulSizes.buttonHeight)
             .semantics { role = Role.Button },
     ) {

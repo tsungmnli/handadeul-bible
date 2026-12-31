@@ -1,5 +1,6 @@
 package com.tsungmn.handadeulbible.domain.sync
 
+import androidx.compose.runtime.Immutable
 import com.tsungmn.handadeulbible.domain.backup.BackupBibleWindowItem
 import com.tsungmn.handadeulbible.domain.backup.BackupBookmarkItem
 import com.tsungmn.handadeulbible.domain.backup.BackupHighlightItem
@@ -17,6 +18,7 @@ enum class CloudSyncProvider(val label: String) {
     APPLE("Apple"),
 }
 
+@Immutable
 data class CloudSyncAccount(
     val provider: CloudSyncProvider,
     val email: String,
@@ -24,6 +26,7 @@ data class CloudSyncAccount(
     val signedInAtEpochMs: Long,
 )
 
+@Immutable
 data class CloudSyncUiState(
     val account: CloudSyncAccount? = null,
     val autoSyncEnabled: Boolean = false,
@@ -33,6 +36,7 @@ data class CloudSyncUiState(
     val isError: Boolean = false,
 )
 
+@Immutable
 data class SyncMergeStats(
     val bookmarksMerged: Int,
     val highlightsMerged: Int,
@@ -43,6 +47,7 @@ data class SyncMergeStats(
     val conflictsResolved: Int,
 )
 
+@Immutable
 data class SyncMergeResult(
     val mergedSnapshot: HandadeulBackupSnapshot,
     val stats: SyncMergeStats,

@@ -29,6 +29,9 @@ private const val RESULT_RESTART_DELAY_MS = 260L
 private const val SEGMENT_RESTART_DELAY_MS = 300L
 private const val FALLBACK_RESTART_DELAY_MS = 350L
 private const val RECOVERABLE_BASE_BACKOFF_MS = 450L
+private const val MAX_RECOVERABLE_BACKOFF_MS = 4_000L
+private const val PIPE_WATCHDOG_INTERVAL_MS = 4_000L
+private const val PIPE_STALL_TIMEOUT_MS = 10_000L
 private const val PIPE_SILENCE_WATCHDOG_MS = 10_000L
 private const val PIPE_VOICE_RECENT_WINDOW_MS = 8_000L
 private const val PIPE_QUEUE_CAPACITY = 64
@@ -56,6 +59,7 @@ class AndroidSermonLiveSpeechEngine(
     private var isPipeModeActive: Boolean = false
     private var triedEngineSwitchInPipeMode: Boolean = false
     private var receivedAnyRecognitionInSession: Boolean = false
+    private var lastRecognitionActivityAtMs: Long = 0L
     private var consecutiveRecoverableErrors: Int = 0
     private var activeSessionId: Long = 0L
     private var committedPhraseSeq: Long = 0L
@@ -68,23 +72,23 @@ class AndroidSermonLiveSpeechEngine(
     private var pipeWriterThread: Thread? = null
     private var pipeWriterRunning: AtomicBoolean? = null
 
-    private val pipeSilenceWatchdog: Runnable = Runnable {
-        if (!shouldListen || !isPipeModeActive || receivedAnyRecognitionInSession) return@Runnable
-        if (AndroidLivePcmBus.isRecordingPaused) {
-            mainHandler.postDelayed(pipeSilenceWatchdog, 4_000L)
+    private val pipeHealthWatchdog: Runnable = Runnable {
+        if (!shouldListen || !isPipeModeActive) return@Runnable
+        if (AndroidLivePcmBus.isRecordingPaused || !AndroidLivePcmBus.isRecordingPcmActive) {
+            mainHandler.postDelayed(pipeHealthWatchdog, PIPE_WATCHDOG_INTERVAL_MS)
             return@Runnable
         }
+        val now = SystemClock.elapsedRealtime()
         val lastVoiceAt = AndroidLivePcmBus.lastVoiceDetectedAtMs
-        val recentlySpoke = lastVoiceAt > 0L &&
-            (SystemClock.elapsedRealtime() - lastVoiceAt) <= PIPE_VOICE_RECENT_WINDOW_MS
-        if (!recentlySpoke) {
-            mainHandler.postDelayed(pipeSilenceWatchdog, 4_000L)
-            return@Runnable
-        }
+        val recentlySpoke = lastVoiceAt > 0L && (now - lastVoiceAt) <= PIPE_VOICE_RECENT_WINDOW_MS
+        val stalled = (now - lastRecognitionActivityAtMs) >= PIPE_STALL_TIMEOUT_MS
+        val pipeDied = pipeWriterRunning?.get() == false
 
-        if (!triedEngineSwitchInPipeMode && hasAlternateEngine()) {
-            triedEngineSwitchInPipeMode = true
-            useOnDeviceOnly = !useOnDeviceOnly
+        if (pipeDied || (recentlySpoke && stalled)) {
+            if (!receivedAnyRecognitionInSession && !triedEngineSwitchInPipeMode && hasAlternateEngine()) {
+                triedEngineSwitchInPipeMode = true
+                useOnDeviceOnly = !useOnDeviceOnly
+            }
             commitPendingPartial()
             _state.value = _state.value.copy(
                 engineName = engineLabel(),
@@ -92,10 +96,7 @@ class AndroidSermonLiveSpeechEngine(
             )
             scheduleRestart(recreateRecognizer = true, delayMs = FALLBACK_RESTART_DELAY_MS)
         } else {
-            _state.value = _state.value.copy(
-                errorMessage = "이 기기의 기본 음성 엔진이 녹음 중 동시 스트리밍을 제한하고 있어요. " +
-                    "기기 설정에서 음성 입력을 Google로 변경하거나 녹음 저장 후 받아쓰기를 이용해 주세요.",
-            )
+            mainHandler.postDelayed(pipeHealthWatchdog, PIPE_WATCHDOG_INTERVAL_MS)
         }
     }
 
@@ -265,11 +266,12 @@ class AndroidSermonLiveSpeechEngine(
     private fun beginListeningInternal(recreateRecognizer: Boolean) {
         if (!shouldListen) return
         val mySessionId = ++activeSessionId
-        mainHandler.removeCallbacks(pipeSilenceWatchdog)
+        mainHandler.removeCallbacks(pipeHealthWatchdog)
         closePipeInternal()
 
         val pipeMode = canUsePcmPipeMode()
         isPipeModeActive = pipeMode
+        lastRecognitionActivityAtMs = SystemClock.elapsedRealtime()
 
         if (recreateRecognizer || recognizer == null) {
             destroyRecognizerInternal()
@@ -291,7 +293,7 @@ class AndroidSermonLiveSpeechEngine(
             _state.value = _state.value.copy(engineName = engineLabel())
 
             val intent = if (pipeMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                val readFd = openPipeAndStartWriter()
+                val readFd = openPipeAndStartWriter(mySessionId)
                 if (readFd == null) {
                     isPipeModeActive = false
                     buildStandaloneMicIntent()
@@ -303,7 +305,7 @@ class AndroidSermonLiveSpeechEngine(
             }
 
             if (isPipeModeActive) {
-                mainHandler.postDelayed(pipeSilenceWatchdog, PIPE_SILENCE_WATCHDOG_MS)
+                mainHandler.postDelayed(pipeHealthWatchdog, PIPE_SILENCE_WATCHDOG_MS)
             }
             sr.startListening(intent)
         } catch (_: Throwable) {
@@ -358,7 +360,7 @@ class AndroidSermonLiveSpeechEngine(
             }
         }
 
-    private fun openPipeAndStartWriter(): ParcelFileDescriptor? {
+    private fun openPipeAndStartWriter(mySessionId: Long): ParcelFileDescriptor? {
         return try {
             val pipe = ParcelFileDescriptor.createPipe()
             val readFd = pipe[0]
@@ -387,7 +389,23 @@ class AndroidSermonLiveSpeechEngine(
                         outStream.write(chunk)
                     }
                 } catch (_: IOException) {
-                    // 인식기가 파이프 읽기 측을 닫으면 정상 종료
+                    // 인식기가 파이프 읽기 측을 닫은 경우 백그라운드/탭 전환 중에도 자동 복구 예약
+                    if (shouldListen &&
+                        mySessionId == activeSessionId &&
+                        !AndroidLivePcmBus.isRecordingPaused &&
+                        AndroidLivePcmBus.isRecordingPcmActive
+                    ) {
+                        mainHandler.postDelayed({
+                            if (shouldListen &&
+                                mySessionId == activeSessionId &&
+                                !AndroidLivePcmBus.isRecordingPaused &&
+                                AndroidLivePcmBus.isRecordingPcmActive
+                            ) {
+                                commitPendingPartial()
+                                scheduleRestart(recreateRecognizer = true, delayMs = RESULT_RESTART_DELAY_MS)
+                            }
+                        }, RESULT_RESTART_DELAY_MS)
+                    }
                 } catch (_: InterruptedException) {
                     // 안전한 인터럽트 종료
                 } finally {
@@ -469,6 +487,7 @@ class AndroidSermonLiveSpeechEngine(
 
         override fun onBeginningOfSpeech() {
             if (isStale()) return
+            lastRecognitionActivityAtMs = SystemClock.elapsedRealtime()
             consecutiveRecoverableErrors = 0
             _state.value = _state.value.copy(isSpeechDetected = true, errorMessage = null)
         }
@@ -493,6 +512,7 @@ class AndroidSermonLiveSpeechEngine(
             val combined = LiveTranscriptAggregator.mergePartialSegments(stable, unstable)
             if (combined.isNotEmpty()) {
                 receivedAnyRecognitionInSession = true
+                lastRecognitionActivityAtMs = SystemClock.elapsedRealtime()
                 consecutiveRecoverableErrors = 0
                 _state.value = _state.value.copy(
                     partialText = combined,
@@ -508,6 +528,7 @@ class AndroidSermonLiveSpeechEngine(
                 ?.firstOrNull()?.trim().orEmpty()
             if (phrase.isNotEmpty()) {
                 receivedAnyRecognitionInSession = true
+                lastRecognitionActivityAtMs = SystemClock.elapsedRealtime()
                 consecutiveRecoverableErrors = 0
                 appendCommittedPhrase(phrase)
             }
@@ -517,7 +538,7 @@ class AndroidSermonLiveSpeechEngine(
             if (isStale()) return
             commitPendingPartial()
             closePipeInternal()
-            scheduleRestart(recreateRecognizer = false, delayMs = SEGMENT_RESTART_DELAY_MS)
+            scheduleRestart(recreateRecognizer = isPipeModeActive, delayMs = SEGMENT_RESTART_DELAY_MS)
         }
 
         override fun onResults(results: Bundle?) {
@@ -526,19 +547,20 @@ class AndroidSermonLiveSpeechEngine(
                 ?.firstOrNull()?.trim().orEmpty()
             if (phrase.isNotEmpty()) {
                 receivedAnyRecognitionInSession = true
+                lastRecognitionActivityAtMs = SystemClock.elapsedRealtime()
                 consecutiveRecoverableErrors = 0
             }
             appendCommittedPhrase(phrase)
             if (isPipeModeActive) {
                 closePipeInternal()
             }
-            // 발화 후 기존 SpeechRecognizer 인스턴스를 재사용하여 연속 인식 안정성 확보
-            scheduleRestart(recreateRecognizer = false, delayMs = RESULT_RESTART_DELAY_MS)
+            // 파이프 모드에서는 매 세그먼트마다 새 SpeechRecognizer를 생성해 FD 스테일링 방지
+            scheduleRestart(recreateRecognizer = isPipeModeActive, delayMs = RESULT_RESTART_DELAY_MS)
         }
 
         override fun onError(error: Int) {
             if (isStale()) return
-            mainHandler.removeCallbacks(pipeSilenceWatchdog)
+            mainHandler.removeCallbacks(pipeHealthWatchdog)
 
             // API 33+ 마이크 세그먼트 모드를 거부하는 기기/엔진은 일반 마이크 모드로 즉시 폴백
             if (!isPipeModeActive &&
@@ -593,8 +615,14 @@ class AndroidSermonLiveSpeechEngine(
                 -> {
                     commitPendingPartial()
                     consecutiveRecoverableErrors += 1
-                    if (consecutiveRecoverableErrors <= MAX_RECOVERABLE_RETRIES) {
-                        val backoffMs = RECOVERABLE_BASE_BACKOFF_MS * consecutiveRecoverableErrors
+                    val keepAlivePipe = isPipeModeActive &&
+                        AndroidLivePcmBus.isRecordingPcmActive &&
+                        !AndroidLivePcmBus.isRecordingPaused
+                    if (keepAlivePipe || consecutiveRecoverableErrors <= MAX_RECOVERABLE_RETRIES) {
+                        val backoffMs = minOf(
+                            MAX_RECOVERABLE_BACKOFF_MS,
+                            RECOVERABLE_BASE_BACKOFF_MS * consecutiveRecoverableErrors,
+                        )
                         _state.value = _state.value.copy(isSpeechDetected = false)
                         scheduleRestart(recreateRecognizer = true, delayMs = backoffMs)
                     } else {
@@ -610,14 +638,24 @@ class AndroidSermonLiveSpeechEngine(
 
                 SpeechRecognizer.ERROR_AUDIO -> {
                     commitPendingPartial()
-                    if (isPipeModeActive && !triedEngineSwitchInPipeMode && hasAlternateEngine()) {
-                        triedEngineSwitchInPipeMode = true
-                        useOnDeviceOnly = !useOnDeviceOnly
+                    val keepAlivePipe = isPipeModeActive &&
+                        AndroidLivePcmBus.isRecordingPcmActive &&
+                        !AndroidLivePcmBus.isRecordingPaused
+                    if (keepAlivePipe) {
+                        if (!triedEngineSwitchInPipeMode && hasAlternateEngine()) {
+                            triedEngineSwitchInPipeMode = true
+                            useOnDeviceOnly = !useOnDeviceOnly
+                        }
+                        consecutiveRecoverableErrors += 1
+                        val backoffMs = minOf(
+                            MAX_RECOVERABLE_BACKOFF_MS,
+                            RECOVERABLE_BASE_BACKOFF_MS * consecutiveRecoverableErrors,
+                        )
                         _state.value = _state.value.copy(
                             engineName = engineLabel(),
                             isSpeechDetected = false,
                         )
-                        scheduleRestart(recreateRecognizer = true, delayMs = FALLBACK_RESTART_DELAY_MS)
+                        scheduleRestart(recreateRecognizer = true, delayMs = backoffMs)
                     } else {
                         shouldListen = false
                         closePipeInternal()
@@ -641,14 +679,27 @@ class AndroidSermonLiveSpeechEngine(
                 }
 
                 else -> {
-                    shouldListen = false
                     commitPendingPartial()
-                    closePipeInternal()
-                    _state.value = _state.value.copy(
-                        status = LiveSpeechStatus.ERROR,
-                        isSpeechDetected = false,
-                        errorMessage = "음성 인식이 일시 중단됐어요. 전사 원문에 직접 입력할 수 있습니다.",
-                    )
+                    val keepAlivePipe = isPipeModeActive &&
+                        AndroidLivePcmBus.isRecordingPcmActive &&
+                        !AndroidLivePcmBus.isRecordingPaused
+                    if (keepAlivePipe) {
+                        consecutiveRecoverableErrors += 1
+                        val backoffMs = minOf(
+                            MAX_RECOVERABLE_BACKOFF_MS,
+                            RECOVERABLE_BASE_BACKOFF_MS * consecutiveRecoverableErrors,
+                        )
+                        _state.value = _state.value.copy(isSpeechDetected = false)
+                        scheduleRestart(recreateRecognizer = true, delayMs = backoffMs)
+                    } else {
+                        shouldListen = false
+                        closePipeInternal()
+                        _state.value = _state.value.copy(
+                            status = LiveSpeechStatus.ERROR,
+                            isSpeechDetected = false,
+                            errorMessage = "음성 인식이 일시 중단됐어요. 전사 원문에 직접 입력할 수 있습니다.",
+                        )
+                    }
                 }
             }
         }

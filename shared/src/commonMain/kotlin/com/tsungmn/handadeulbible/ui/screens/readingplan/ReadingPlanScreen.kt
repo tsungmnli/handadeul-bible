@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -51,6 +52,7 @@ import com.tsungmn.handadeulbible.domain.model.BookReadingProgressItem
 import com.tsungmn.handadeulbible.domain.model.ReadingPlanPreset
 import com.tsungmn.handadeulbible.domain.model.ReadingPlanRecord
 import com.tsungmn.handadeulbible.domain.model.TodayReadingChapterItem
+import com.tsungmn.handadeulbible.ui.components.AdaptiveContentContainer
 import com.tsungmn.handadeulbible.ui.components.ClipChip
 import com.tsungmn.handadeulbible.ui.components.FiveStepProgressBar
 import com.tsungmn.handadeulbible.ui.components.HandadeulBottomSheet
@@ -261,29 +263,41 @@ fun ReadingPlanScreen(
 
         when (uiState) {
             is ReadingPlanUiState.Loading -> {
-                Column(
+                AdaptiveContentContainer(
+                    maxWidth = HandadeulSizes.dashboardMaxWidth,
                     modifier = Modifier
                         .fillMaxSize()
-                        .horizontalSafeDrawingPadding()
-                        .padding(HandadeulSpacing.screenHorizontal),
-                    verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
+                        .horizontalSafeDrawingPadding(),
                 ) {
-                    repeat(3) { HandadeulSkeletonCard() }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(HandadeulSpacing.screenHorizontal),
+                        verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
+                    ) {
+                        repeat(3) { HandadeulSkeletonCard() }
+                    }
                 }
             }
 
             is ReadingPlanUiState.Error -> {
-                Box(
+                AdaptiveContentContainer(
+                    maxWidth = HandadeulSizes.dashboardMaxWidth,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalSafeDrawingPadding()
-                        .padding(HandadeulSpacing.screenHorizontal),
+                        .horizontalSafeDrawingPadding(),
                 ) {
-                    HandadeulErrorState(
-                        title = "통독 정보를 불러오지 못했어요",
-                        description = uiState.message,
-                        onRetry = onRetry,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(HandadeulSpacing.screenHorizontal),
+                    ) {
+                        HandadeulErrorState(
+                            title = "통독 정보를 불러오지 못했어요",
+                            description = uiState.message,
+                            onRetry = onRetry,
+                        )
+                    }
                 }
             }
 
@@ -341,7 +355,11 @@ fun ReadingPlanScreen(
                             horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            items(ALARM_TIME_PRESETS, key = { it }) { preset ->
+                            items(
+                                items = ALARM_TIME_PRESETS,
+                                key = { it },
+                                contentType = { "alarm_preset" },
+                            ) { preset ->
                                 ClipChip(
                                     text = preset,
                                     selected = alarmTime == preset,
@@ -447,48 +465,87 @@ private fun ReadingPlanEmptyPresetContent(
     val colorScheme = MaterialTheme.colorScheme
     val extendedColors = HandadeulTheme.colors
 
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .horizontalSafeDrawingPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(
-                horizontal = HandadeulSpacing.screenHorizontal,
-                vertical = HandadeulSpacing.md,
-            ),
-        verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.lg),
+            .horizontalSafeDrawingPadding(),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs)) {
-            Text(
-                text = "설정한 통독 목표가 아직 없어요",
-                style = MaterialTheme.typography.titleLarge,
-                color = colorScheme.onBackground,
-            )
-            Text(
-                text = "추천 계획 중 하나를 탭해 바로 시작하거나, 나만의 범위와 기간으로 직접 만들어 보세요.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = extendedColors.textMuted,
-            )
-        }
+        val isWideLayout = maxWidth >= HandadeulSizes.adaptiveWideBreakpoint
 
-        Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm)) {
-            ReadingPlanPreset.PRESETS.forEach { preset ->
-                ReadingPlanCard(
-                    title = preset.title,
-                    subtitle = preset.subtitle,
-                    badgeText = preset.badgeText,
-                    selected = false,
-                    onClick = { onStartPreset(preset) },
-                )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
+        ) {
+            AdaptiveContentContainer(maxWidth = HandadeulSizes.dashboardMaxWidth) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = HandadeulSpacing.screenHorizontal,
+                            vertical = HandadeulSpacing.md,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.lg),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs)) {
+                        Text(
+                            text = "설정한 통독 목표가 아직 없어요",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colorScheme.onBackground,
+                        )
+                        Text(
+                            text = "추천 계획 중 하나를 탭해 바로 시작하거나, 나만의 범위와 기간으로 직접 만들어 보세요.",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = extendedColors.textMuted,
+                        )
+                    }
+
+                    if (isWideLayout) {
+                        Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm)) {
+                            ReadingPlanPreset.PRESETS.chunked(2).forEach { rowPresets ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
+                                ) {
+                                    rowPresets.forEach { preset ->
+                                        ReadingPlanCard(
+                                            title = preset.title,
+                                            subtitle = preset.subtitle,
+                                            badgeText = preset.badgeText,
+                                            selected = false,
+                                            onClick = { onStartPreset(preset) },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                    if (rowPresets.size < 2) {
+                                        Box(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm)) {
+                            ReadingPlanPreset.PRESETS.forEach { preset ->
+                                ReadingPlanCard(
+                                    title = preset.title,
+                                    subtitle = preset.subtitle,
+                                    badgeText = preset.badgeText,
+                                    selected = false,
+                                    onClick = { onStartPreset(preset) },
+                                )
+                            }
+                        }
+                    }
+
+                    HandadeulButton(
+                        text = "직접 계획 만들기",
+                        onClick = onOpenWizard,
+                        variant = HandadeulButtonVariant.Default,
+                        compactShape = true,
+                    )
+                }
             }
         }
-
-        HandadeulButton(
-            text = "직접 계획 만들기",
-            onClick = onOpenWizard,
-            variant = HandadeulButtonVariant.Default,
-            compactShape = true,
-        )
     }
 }
 
@@ -502,334 +559,408 @@ private fun ReadingPlanActiveContent(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val extendedColors = HandadeulTheme.colors
-    val percent = (data.progressFraction * 100f).toInt()
 
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .horizontalSafeDrawingPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(vertical = HandadeulSpacing.md),
-        verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.lg),
+            .horizontalSafeDrawingPadding(),
     ) {
-        // 1. 진행률 히어로 카드
-        Surface(
+        val isWideLayout = maxWidth >= HandadeulSizes.adaptiveWideBreakpoint
+
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = HandadeulSpacing.screenHorizontal),
-            shape = RoundedCornerShape(HandadeulRadii.lg),
-            color = colorScheme.surface,
-            border = BorderStroke(HandadeulBorders.defaultWidth, colorScheme.outlineVariant),
-            tonalElevation = HandadeulElevation.flat,
-            shadowElevation = HandadeulElevation.flat,
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
         ) {
-            Column(
-                modifier = Modifier.padding(HandadeulSpacing.lg),
-                verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.md),
+            AdaptiveContentContainer(maxWidth = HandadeulSizes.dashboardMaxWidth) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = HandadeulSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.lg),
+                ) {
+                    if (isWideLayout) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = HandadeulSpacing.screenHorizontal),
+                            horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.lg),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            ReadingPlanProgressHeroCard(
+                                data = data,
+                                onOpenChapterInBible = onOpenChapterInBible,
+                                onOpenAlarmSheet = onOpenAlarmSheet,
+                                modifier = Modifier.weight(0.45f),
+                            )
+                            ReadingPlanTodayChaptersSection(
+                                data = data,
+                                onToggleChapterCompleted = onToggleChapterCompleted,
+                                onOpenChapterInBible = onOpenChapterInBible,
+                                modifier = Modifier.weight(0.55f),
+                            )
+                        }
+                    } else {
+                        ReadingPlanProgressHeroCard(
+                            data = data,
+                            onOpenChapterInBible = onOpenChapterInBible,
+                            onOpenAlarmSheet = onOpenAlarmSheet,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = HandadeulSpacing.screenHorizontal),
+                        )
+                        ReadingPlanTodayChaptersSection(
+                            data = data,
+                            onToggleChapterCompleted = onToggleChapterCompleted,
+                            onOpenChapterInBible = onOpenChapterInBible,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = HandadeulSpacing.screenHorizontal),
+                        )
+                    }
+
+                    // 3. 성경 권별 진행률
+                    Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm)) {
+                        Text(
+                            text = "성경 권별 진행",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = colorScheme.onBackground,
+                            modifier = Modifier.padding(horizontal = HandadeulSpacing.screenHorizontal),
+                        )
+
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = HandadeulSpacing.screenHorizontal),
+                            horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
+                        ) {
+                            items(
+                                items = data.bookProgress,
+                                key = { it.bookId },
+                                contentType = { "book_progress" },
+                            ) { book ->
+                                Surface(
+                                    onClick = {
+                                        onOpenChapterInBible(book.bookId, book.nextUnreadChapter ?: 1)
+                                    },
+                                    modifier = Modifier.width(HandadeulSizes.readingPlanBookCardWidth),
+                                    shape = RoundedCornerShape(HandadeulRadii.md),
+                                    color = colorScheme.surface,
+                                    border = BorderStroke(HandadeulBorders.defaultWidth, colorScheme.outlineVariant),
+                                    tonalElevation = HandadeulElevation.flat,
+                                    shadowElevation = HandadeulElevation.flat,
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(HandadeulSpacing.md),
+                                        verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+                                    ) {
+                                        Text(
+                                            text = book.bookName,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = "${book.completedChapters}/${book.totalChapters}장",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.Normal,
+                                                fontFeatureSettings = "tnum",
+                                            ),
+                                            color = extendedColors.textMuted,
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(HandadeulSizes.progressBarHeight)
+                                                .clip(HandadeulRadii.ProgressTrack)
+                                                .background(extendedColors.progressTrack),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth(book.progressFraction)
+                                                    .fillMaxHeight()
+                                                    .clip(HandadeulRadii.ProgressTrack)
+                                                    .background(colorScheme.primary),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReadingPlanProgressHeroCard(
+    data: ReadingPlanActiveViewData,
+    onOpenChapterInBible: (bookId: Int, chapter: Int) -> Unit,
+    onOpenAlarmSheet: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val extendedColors = HandadeulTheme.colors
+    val percent = (data.progressFraction * 100f).toInt()
+
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(HandadeulRadii.lg),
+        color = colorScheme.surface,
+        border = BorderStroke(HandadeulBorders.defaultWidth, colorScheme.outlineVariant),
+        tonalElevation = HandadeulElevation.flat,
+        shadowElevation = HandadeulElevation.flat,
+    ) {
+        Column(
+            modifier = Modifier.padding(HandadeulSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.md),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                Text(
+                    text = data.plan.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "$percent%",
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = colorScheme.primary,
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs)) {
+                FiveStepProgressBar(
+                    currentStep = data.completedCount,
+                    totalSteps = data.totalChapters.coerceAtLeast(1),
+                )
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = data.plan.title,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+                        text = "${data.completedCount} / ${data.totalChapters}장 완료",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                        color = colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = "$percent%",
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontWeight = FontWeight.Bold,
+                        text = "하루 ${data.plan.dailyChapters}장 · ~${data.plan.endDate}",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Normal,
                             fontFeatureSettings = "tnum",
                         ),
-                        color = colorScheme.primary,
+                        color = extendedColors.textMuted,
                     )
                 }
+            }
 
-                Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs)) {
-                    FiveStepProgressBar(
-                        currentStep = data.completedCount,
-                        totalSteps = data.totalChapters.coerceAtLeast(1),
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "${data.completedCount} / ${data.totalChapters}장 완료",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                            color = colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = "하루 ${data.plan.dailyChapters}장 · ~${data.plan.endDate}",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Normal,
-                                fontFeatureSettings = "tnum",
-                            ),
-                            color = extendedColors.textMuted,
-                        )
-                    }
-                }
-
-                CompositionLocalProvider(
-                    LocalMinimumInteractiveComponentSize provides HandadeulSizes.noMinimumTouchSize,
+            CompositionLocalProvider(
+                LocalMinimumInteractiveComponentSize provides HandadeulSizes.noMinimumTouchSize,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                    Surface(
+                        onClick = onOpenAlarmSheet,
+                        shape = HandadeulRadii.Chip,
+                        color = extendedColors.surfaceSubtle,
+                        tonalElevation = HandadeulElevation.flat,
+                        shadowElevation = HandadeulElevation.flat,
+                        modifier = Modifier.defaultMinSize(minHeight = HandadeulSizes.compactPillMinHeight),
                     ) {
+                        Row(
+                            modifier = Modifier.padding(
+                                horizontal = HandadeulSpacing.sm,
+                                vertical = HandadeulSpacing.xxs,
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xxs),
+                        ) {
+                            Icon(
+                                painter = painterResource(Res.drawable.ic_alarm),
+                                contentDescription = null,
+                                modifier = Modifier.size(HandadeulSizes.tabCloseIconSize),
+                                tint = if (data.plan.alarmEnabled) colorScheme.primary else extendedColors.textMuted,
+                            )
+                            Text(
+                                text = if (data.plan.alarmEnabled && !data.plan.alarmTime.isNullOrBlank()) {
+                                    "알림 ${data.plan.alarmTime}"
+                                } else {
+                                    "알림 꺼짐"
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                color = if (data.plan.alarmEnabled) colorScheme.primary else extendedColors.textMuted,
+                            )
+                        }
+                    }
+
+                    val next = data.nextUnread
+                    if (next != null) {
+                        val nextName = data.bookProgress.firstOrNull { it.bookId == next.bookId }?.bookName ?: "성경"
                         Surface(
-                            onClick = onOpenAlarmSheet,
+                            onClick = { onOpenChapterInBible(next.bookId, next.chapter) },
                             shape = HandadeulRadii.Chip,
-                            color = extendedColors.surfaceSubtle,
+                            color = colorScheme.primaryContainer,
                             tonalElevation = HandadeulElevation.flat,
                             shadowElevation = HandadeulElevation.flat,
                             modifier = Modifier.defaultMinSize(minHeight = HandadeulSizes.compactPillMinHeight),
                         ) {
-                            Row(
+                            Box(
                                 modifier = Modifier.padding(
                                     horizontal = HandadeulSpacing.sm,
                                     vertical = HandadeulSpacing.xxs,
                                 ),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xxs),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                Icon(
-                                    painter = painterResource(Res.drawable.ic_alarm),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(HandadeulSizes.tabCloseIconSize),
-                                    tint = if (data.plan.alarmEnabled) colorScheme.primary else extendedColors.textMuted,
-                                )
-                                Text(
-                                    text = if (data.plan.alarmEnabled && !data.plan.alarmTime.isNullOrBlank()) {
-                                        "알림 ${data.plan.alarmTime}"
-                                    } else {
-                                        "알림 꺼짐"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                    color = if (data.plan.alarmEnabled) colorScheme.primary else extendedColors.textMuted,
-                                )
-                            }
-                        }
-
-                        val next = data.nextUnread
-                        if (next != null) {
-                            val nextName = data.bookProgress.firstOrNull { it.bookId == next.bookId }?.bookName ?: "성경"
-                            Surface(
-                                onClick = { onOpenChapterInBible(next.bookId, next.chapter) },
-                                shape = HandadeulRadii.Chip,
-                                color = colorScheme.primaryContainer,
-                                tonalElevation = HandadeulElevation.flat,
-                                shadowElevation = HandadeulElevation.flat,
-                                modifier = Modifier.defaultMinSize(minHeight = HandadeulSizes.compactPillMinHeight),
-                            ) {
-                                Box(
-                                    modifier = Modifier.padding(
-                                        horizontal = HandadeulSpacing.sm,
-                                        vertical = HandadeulSpacing.xxs,
-                                    ),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    val ctaText = if (data.completedCount == 0) {
-                                        "$nextName ${next.chapter}장부터 시작"
-                                    } else {
-                                        "$nextName ${next.chapter}장 이어 읽기"
-                                    }
-                                    Text(
-                                        text = ctaText,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = colorScheme.onPrimaryContainer,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                                val ctaText = if (data.completedCount == 0) {
+                                    "$nextName ${next.chapter}장부터 시작"
+                                } else {
+                                    "$nextName ${next.chapter}장 이어 읽기"
                                 }
+                                Text(
+                                    text = ctaText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colorScheme.onPrimaryContainer,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     }
                 }
             }
         }
+    }
+}
 
-        // 2. 오늘 읽을 분량
-        Column(
+@Composable
+private fun ReadingPlanTodayChaptersSection(
+    data: ReadingPlanActiveViewData,
+    onToggleChapterCompleted: (bookId: Int, chapter: Int) -> Unit,
+    onOpenChapterInBible: (bookId: Int, chapter: Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val extendedColors = HandadeulTheme.colors
+
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
+    ) {
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = HandadeulSpacing.screenHorizontal),
-            verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
+                .defaultMinSize(minHeight = HandadeulSizes.compactPillMinHeight),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = HandadeulSizes.compactPillMinHeight),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "오늘 읽을 분량",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = colorScheme.onBackground,
-                )
-                Text(
-                    text = "${data.todayCompletedCount} / ${data.todayItems.size}",
-                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                    color = colorScheme.primary,
-                )
-            }
+            Text(
+                text = "오늘 읽을 분량",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = colorScheme.onBackground,
+            )
+            Text(
+                text = "${data.todayCompletedCount} / ${data.todayItems.size}",
+                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                color = colorScheme.primary,
+            )
+        }
 
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(HandadeulRadii.lg),
-                color = colorScheme.surface,
-                border = BorderStroke(HandadeulBorders.defaultWidth, colorScheme.outlineVariant),
-                tonalElevation = HandadeulElevation.flat,
-                shadowElevation = HandadeulElevation.flat,
-            ) {
-                if (data.todayItems.isEmpty()) {
-                    Text(
-                        text = "계획의 모든 장을 완독했어요! 정말 축하합니다.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = colorScheme.primary,
-                        modifier = Modifier.padding(HandadeulSpacing.lg),
-                    )
-                } else {
-                    Column {
-                        data.todayItems.forEachIndexed { index, item ->
-                            if (index > 0) {
-                                HorizontalDivider(
-                                    thickness = HandadeulBorders.defaultWidth,
-                                    color = extendedColors.divider,
-                                )
-                            }
-                            Row(
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(HandadeulRadii.lg),
+            color = colorScheme.surface,
+            border = BorderStroke(HandadeulBorders.defaultWidth, colorScheme.outlineVariant),
+            tonalElevation = HandadeulElevation.flat,
+            shadowElevation = HandadeulElevation.flat,
+        ) {
+            if (data.todayItems.isEmpty()) {
+                Text(
+                    text = "계획의 모든 장을 완독했어요! 정말 축하합니다.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = colorScheme.primary,
+                    modifier = Modifier.padding(HandadeulSpacing.lg),
+                )
+            } else {
+                Column {
+                    data.todayItems.forEachIndexed { index, item ->
+                        if (index > 0) {
+                            HorizontalDivider(
+                                thickness = HandadeulBorders.defaultWidth,
+                                color = extendedColors.divider,
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = HandadeulSizes.minTouchTarget)
+                                .clickable { onOpenChapterInBible(item.bookId, item.chapter) }
+                                .padding(
+                                    start = HandadeulSpacing.xs,
+                                    end = HandadeulSpacing.md,
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+                        ) {
+                            Box(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = HandadeulSizes.minTouchTarget)
-                                    .clickable { onOpenChapterInBible(item.bookId, item.chapter) }
-                                    .padding(
-                                        start = HandadeulSpacing.xs,
-                                        end = HandadeulSpacing.md,
-                                    ),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+                                    .size(HandadeulSizes.minTouchTarget)
+                                    .clip(CircleShape)
+                                    .clickable { onToggleChapterCompleted(item.bookId, item.chapter) },
+                                contentAlignment = Alignment.Center,
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(HandadeulSizes.minTouchTarget)
-                                        .clip(CircleShape)
-                                        .clickable { onToggleChapterCompleted(item.bookId, item.chapter) },
-                                    contentAlignment = Alignment.Center,
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (item.isCompleted) colorScheme.primary else colorScheme.surface,
+                                    border = if (item.isCompleted) null else {
+                                        BorderStroke(HandadeulBorders.selectionCircleWidth, colorScheme.outline)
+                                    },
+                                    tonalElevation = HandadeulElevation.flat,
+                                    shadowElevation = HandadeulElevation.flat,
+                                    modifier = Modifier.size(HandadeulSizes.selectionBadgeSize),
                                 ) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = if (item.isCompleted) colorScheme.primary else colorScheme.surface,
-                                        border = if (item.isCompleted) null else {
-                                            BorderStroke(HandadeulBorders.selectionCircleWidth, colorScheme.outline)
-                                        },
-                                        tonalElevation = HandadeulElevation.flat,
-                                        shadowElevation = HandadeulElevation.flat,
-                                        modifier = Modifier.size(HandadeulSizes.selectionBadgeSize),
-                                    ) {
-                                        if (item.isCompleted) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    painter = painterResource(Res.drawable.ic_check_small),
-                                                    contentDescription = "읽음 완료 취소",
-                                                    modifier = Modifier.size(HandadeulSizes.tabCloseIconSize),
-                                                    tint = colorScheme.onPrimary,
-                                                )
-                                            }
+                                    if (item.isCompleted) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                painter = painterResource(Res.drawable.ic_check_small),
+                                                contentDescription = "읽음 완료 취소",
+                                                modifier = Modifier.size(HandadeulSizes.tabCloseIconSize),
+                                                tint = colorScheme.onPrimary,
+                                            )
                                         }
                                     }
                                 }
-                                Text(
-                                    text = "${item.bookName} ${item.chapter}장",
-                                    style = MaterialTheme.typography.bodyLarge.copy(
-                                        fontWeight = if (item.isCompleted) FontWeight.Normal else FontWeight.Medium,
-                                    ),
-                                    color = if (item.isCompleted) extendedColors.textMuted else colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Icon(
-                                    painter = painterResource(Res.drawable.ic_chevron_right),
-                                    contentDescription = "성경 열기",
-                                    modifier = Modifier.size(HandadeulSizes.iconInline),
-                                    tint = extendedColors.textMuted,
-                                )
                             }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 3. 성경 권별 진행률
-        Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm)) {
-            Text(
-                text = "성경 권별 진행",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = colorScheme.onBackground,
-                modifier = Modifier.padding(horizontal = HandadeulSpacing.screenHorizontal),
-            )
-
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = HandadeulSpacing.screenHorizontal),
-                horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
-            ) {
-                items(data.bookProgress, key = { it.bookId }) { book ->
-                    Surface(
-                        onClick = {
-                            onOpenChapterInBible(book.bookId, book.nextUnreadChapter ?: 1)
-                        },
-                        modifier = Modifier.width(HandadeulSizes.readingPlanBookCardWidth),
-                        shape = RoundedCornerShape(HandadeulRadii.md),
-                        color = colorScheme.surface,
-                        border = BorderStroke(HandadeulBorders.defaultWidth, colorScheme.outlineVariant),
-                        tonalElevation = HandadeulElevation.flat,
-                        shadowElevation = HandadeulElevation.flat,
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(HandadeulSpacing.md),
-                            verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
-                        ) {
                             Text(
-                                text = book.bookName,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = colorScheme.onSurface,
+                                text = "${item.bookName} ${item.chapter}장",
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontWeight = if (item.isCompleted) FontWeight.Normal else FontWeight.Medium,
+                                ),
+                                color = if (item.isCompleted) extendedColors.textMuted else colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
                             )
-                            Text(
-                                text = "${book.completedChapters}/${book.totalChapters}장",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.Normal,
-                                    fontFeatureSettings = "tnum",
-                                ),
-                                color = extendedColors.textMuted,
+                            Icon(
+                                painter = painterResource(Res.drawable.ic_chevron_right),
+                                contentDescription = "성경 열기",
+                                modifier = Modifier.size(HandadeulSizes.iconInline),
+                                tint = extendedColors.textMuted,
                             )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(HandadeulSizes.progressBarHeight)
-                                    .clip(HandadeulRadii.ProgressTrack)
-                                    .background(extendedColors.progressTrack),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth(book.progressFraction)
-                                        .fillMaxHeight()
-                                        .clip(HandadeulRadii.ProgressTrack)
-                                        .background(colorScheme.primary),
-                                )
-                            }
                         }
                     }
                 }

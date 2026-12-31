@@ -75,6 +75,7 @@ import com.tsungmn.handadeulbible.core.platform.PlatformBackHandler
 import com.tsungmn.handadeulbible.domain.model.BibleBookInfo
 import com.tsungmn.handadeulbible.domain.model.ReadingPlanCalculator
 import com.tsungmn.handadeulbible.domain.model.ReadingPlanScopeOption
+import com.tsungmn.handadeulbible.ui.components.AdaptiveContentContainer
 import com.tsungmn.handadeulbible.ui.components.ClipChip
 import com.tsungmn.handadeulbible.ui.components.FiveStepProgressBar
 import com.tsungmn.handadeulbible.ui.components.HandadeulButton
@@ -232,43 +233,81 @@ fun ReadingPlanWizardScreen(
             },
         )
 
-        FiveStepProgressBar(
-            currentStep = step,
-            totalSteps = WIZARD_TOTAL_STEPS,
-            modifier = Modifier
-                .horizontalSafeDrawingPadding()
-                .padding(horizontal = HandadeulSpacing.screenHorizontal),
-        )
+        AdaptiveContentContainer(
+            maxWidth = HandadeulSizes.readableMaxWidth,
+            modifier = Modifier.horizontalSafeDrawingPadding(),
+        ) {
+            FiveStepProgressBar(
+                currentStep = step,
+                totalSteps = WIZARD_TOTAL_STEPS,
+                modifier = Modifier.padding(horizontal = HandadeulSpacing.screenHorizontal),
+            )
+        }
 
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .horizontalSafeDrawingPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(
-                    horizontal = HandadeulSpacing.screenHorizontal,
-                    vertical = HandadeulSpacing.md,
-                ),
-            verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.md),
+                .horizontalSafeDrawingPadding(),
         ) {
-            when (step) {
-                1 -> {
-                    Text(
-                        text = "어디까지 읽어볼까요?",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = colorScheme.onBackground,
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm)) {
-                        ReadingPlanScopeOption.entries.forEach { option ->
-                            ReadingPlanCard(
-                                title = option.label,
-                                subtitle = option.subtitle,
-                                selected = selectedScope == option,
-                                onClick = { selectedScope = option },
-                            )
-                        }
-                    }
+            val isWideLayout = maxWidth >= HandadeulSizes.adaptiveWideBreakpoint
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                AdaptiveContentContainer(maxWidth = HandadeulSizes.readableMaxWidth) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = HandadeulSpacing.screenHorizontal,
+                                vertical = HandadeulSpacing.md,
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.md),
+                    ) {
+                        when (step) {
+                            1 -> {
+                                Text(
+                                    text = "어디까지 읽어볼까요?",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = colorScheme.onBackground,
+                                )
+                                if (isWideLayout) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm)) {
+                                        ReadingPlanScopeOption.entries.chunked(2).forEach { rowOptions ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
+                                            ) {
+                                                rowOptions.forEach { option ->
+                                                    ReadingPlanCard(
+                                                        title = option.label,
+                                                        subtitle = option.subtitle,
+                                                        selected = selectedScope == option,
+                                                        onClick = { selectedScope = option },
+                                                        modifier = Modifier.weight(1f),
+                                                    )
+                                                }
+                                                if (rowOptions.size < 2) {
+                                                    Box(modifier = Modifier.weight(1f))
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm)) {
+                                        ReadingPlanScopeOption.entries.forEach { option ->
+                                            ReadingPlanCard(
+                                                title = option.label,
+                                                subtitle = option.subtitle,
+                                                selected = selectedScope == option,
+                                                onClick = { selectedScope = option },
+                                            )
+                                        }
+                                    }
+                                }
 
                     if (selectedScope == ReadingPlanScopeOption.CUSTOM_BOOKS) {
                         Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm)) {
@@ -444,7 +483,11 @@ fun ReadingPlanWizardScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         if (isDuration) {
-                                            items(DURATION_PRESETS, key = { "dur_$it" }) { d ->
+                                            items(
+                                                items = DURATION_PRESETS,
+                                                key = { "dur_$it" },
+                                                contentType = { "duration_preset" },
+                                            ) { d ->
                                                 ClipChip(
                                                     text = "${d}일",
                                                     selected = durationDays == d,
@@ -452,7 +495,11 @@ fun ReadingPlanWizardScreen(
                                                 )
                                             }
                                         } else {
-                                            items(DAILY_PRESETS, key = { "day_$it" }) { ch ->
+                                            items(
+                                                items = DAILY_PRESETS,
+                                                key = { "day_$it" },
+                                                contentType = { "daily_preset" },
+                                            ) { ch ->
                                                 ClipChip(
                                                     text = "${ch}장",
                                                     selected = dailyChapters == ch,
@@ -508,12 +555,13 @@ fun ReadingPlanWizardScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 items(
-                                    listOf(
+                                    items = listOf(
                                         StartDateOption.TODAY,
                                         StartDateOption.TOMORROW,
                                         StartDateOption.NEXT_MONDAY,
                                     ),
                                     key = { it.name },
+                                    contentType = { "start_date_option" },
                                 ) { opt ->
                                     ClipChip(
                                         text = opt.label,
@@ -524,7 +572,10 @@ fun ReadingPlanWizardScreen(
                                         },
                                     )
                                 }
-                                item(key = StartDateOption.CUSTOM.name) {
+                                item(
+                                    key = StartDateOption.CUSTOM.name,
+                                    contentType = "start_date_custom",
+                                ) {
                                     val isCustomActive = startDateOption == StartDateOption.CUSTOM || isCalendarExpanded
                                     val chipLabel = if (startDateOption == StartDateOption.CUSTOM && customStartDate != null) {
                                         customStartDate.toString().replace('-', '.')
@@ -642,7 +693,11 @@ fun ReadingPlanWizardScreen(
                                     horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    items(WIZARD_ALARM_PRESETS, key = { it }) { preset ->
+                                    items(
+                                        items = WIZARD_ALARM_PRESETS,
+                                        key = { it },
+                                        contentType = { "wizard_alarm_preset" },
+                                    ) { preset ->
                                         ClipChip(
                                             text = preset,
                                             selected = alarmTime == preset,
@@ -710,6 +765,9 @@ fun ReadingPlanWizardScreen(
                         }
                     }
                 }
+                        }
+                    }
+                }
             }
         }
 
@@ -725,54 +783,58 @@ fun ReadingPlanWizardScreen(
                     thickness = HandadeulBorders.defaultWidth,
                     color = extendedColors.divider,
                 )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalSafeDrawingPadding()
-                        .padding(
-                            horizontal = HandadeulSpacing.screenHorizontal,
-                            vertical = HandadeulSpacing.md,
-                        ),
-                    horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
+                AdaptiveContentContainer(
+                    maxWidth = HandadeulSizes.readableMaxWidth,
+                    modifier = Modifier.horizontalSafeDrawingPadding(),
                 ) {
-                    if (step > 1) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = HandadeulSpacing.screenHorizontal,
+                                vertical = HandadeulSpacing.md,
+                            ),
+                        horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
+                    ) {
+                        if (step > 1) {
+                            HandadeulButton(
+                                text = "이전",
+                                onClick = { step -= 1 },
+                                variant = HandadeulButtonVariant.Cancel,
+                                compactShape = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                         HandadeulButton(
-                            text = "이전",
-                            onClick = { step -= 1 },
-                            variant = HandadeulButtonVariant.Cancel,
+                            text = if (step < WIZARD_TOTAL_STEPS) "다음" else "통독 시작하기",
+                            onClick = {
+                                if (step < WIZARD_TOTAL_STEPS) {
+                                    step += 1
+                                } else {
+                                    val fallbackTitle = when (selectedScope) {
+                                        ReadingPlanScopeOption.FULL_BIBLE -> "성경 전체 통독"
+                                        ReadingPlanScopeOption.OLD_TESTAMENT -> "구약 통독"
+                                        ReadingPlanScopeOption.NEW_TESTAMENT -> "신약 통독"
+                                        ReadingPlanScopeOption.GOSPELS -> "사복음서 통독"
+                                        ReadingPlanScopeOption.CUSTOM_BOOKS -> "나만의 성경 통독"
+                                    }
+                                    onCreatePlan(
+                                        planTitle.trim().ifEmpty { fallbackTitle },
+                                        selectedBookIds,
+                                        effectiveDays,
+                                        effectiveDaily,
+                                        alarmEnabled,
+                                        if (alarmEnabled) alarmTime.trim() else null,
+                                        startDateIso,
+                                    )
+                                }
+                            },
+                            variant = if (canProceed) HandadeulButtonVariant.Confirm else HandadeulButtonVariant.Disabled,
+                            enabled = canProceed,
                             compactShape = true,
                             modifier = Modifier.weight(1f),
                         )
                     }
-                    HandadeulButton(
-                        text = if (step < WIZARD_TOTAL_STEPS) "다음" else "통독 시작하기",
-                        onClick = {
-                            if (step < WIZARD_TOTAL_STEPS) {
-                                step += 1
-                            } else {
-                                val fallbackTitle = when (selectedScope) {
-                                    ReadingPlanScopeOption.FULL_BIBLE -> "성경 전체 통독"
-                                    ReadingPlanScopeOption.OLD_TESTAMENT -> "구약 통독"
-                                    ReadingPlanScopeOption.NEW_TESTAMENT -> "신약 통독"
-                                    ReadingPlanScopeOption.GOSPELS -> "사복음서 통독"
-                                    ReadingPlanScopeOption.CUSTOM_BOOKS -> "나만의 성경 통독"
-                                }
-                                onCreatePlan(
-                                    planTitle.trim().ifEmpty { fallbackTitle },
-                                    selectedBookIds,
-                                    effectiveDays,
-                                    effectiveDaily,
-                                    alarmEnabled,
-                                    if (alarmEnabled) alarmTime.trim() else null,
-                                    startDateIso,
-                                )
-                            }
-                        },
-                        variant = if (canProceed) HandadeulButtonVariant.Confirm else HandadeulButtonVariant.Disabled,
-                        enabled = canProceed,
-                        compactShape = true,
-                        modifier = Modifier.weight(1f),
-                    )
                 }
             }
         }

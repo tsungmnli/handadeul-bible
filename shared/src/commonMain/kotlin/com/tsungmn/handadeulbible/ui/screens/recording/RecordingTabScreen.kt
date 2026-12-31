@@ -7,13 +7,16 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -49,6 +52,7 @@ import com.tsungmn.handadeulbible.domain.model.SermonPassageRef
 import com.tsungmn.handadeulbible.domain.model.SermonRecordingItem
 import com.tsungmn.handadeulbible.domain.model.WorshipType
 import com.tsungmn.handadeulbible.domain.model.formatDurationMs
+import com.tsungmn.handadeulbible.ui.components.AdaptiveContentContainer
 import com.tsungmn.handadeulbible.ui.components.ClipChip
 import com.tsungmn.handadeulbible.ui.components.HandadeulEmptyState
 import com.tsungmn.handadeulbible.ui.components.HandadeulErrorState
@@ -57,6 +61,7 @@ import com.tsungmn.handadeulbible.ui.components.HandadeulTextField
 import com.tsungmn.handadeulbible.ui.components.HandadeulToastData
 import com.tsungmn.handadeulbible.ui.components.HandadeulToastHost
 import com.tsungmn.handadeulbible.ui.components.HandadeulTopBar
+import com.tsungmn.handadeulbible.ui.components.LocalBottomChromeInset
 import com.tsungmn.handadeulbible.ui.components.LocalMiniPlayerInset
 import com.tsungmn.handadeulbible.ui.components.horizontalSafeDrawingPadding
 import com.tsungmn.handadeulbible.ui.theme.HandadeulBorders
@@ -65,6 +70,7 @@ import com.tsungmn.handadeulbible.ui.theme.HandadeulRadii
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSizes
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSpacing
 import com.tsungmn.handadeulbible.ui.theme.HandadeulTheme
+import com.tsungmn.handadeulbible.ui.theme.handadeulPressScale
 import handadeul_bible.shared.generated.resources.Res
 import handadeul_bible.shared.generated.resources.ic_bookmark
 import handadeul_bible.shared.generated.resources.ic_close
@@ -98,6 +104,7 @@ fun RecordingTabScreen(
     val colorScheme = MaterialTheme.colorScheme
     val extendedColors = HandadeulTheme.colors
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomChromeInset = LocalBottomChromeInset.current
     val miniPlayerInset = LocalMiniPlayerInset.current
     var isSearchVisible by remember { mutableStateOf(false) }
 
@@ -204,128 +211,169 @@ fun RecordingTabScreen(
                 }
             }
 
-            when (uiState) {
-                is RecordingListUiState.Loading -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .horizontalSafeDrawingPadding()
-                            .padding(HandadeulSpacing.screenHorizontal),
-                        verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
-                    ) {
-                        repeat(3) { HandadeulSkeletonCard() }
+            AdaptiveContentContainer(
+                maxWidth = HandadeulSizes.dashboardMaxWidth,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .horizontalSafeDrawingPadding(),
+            ) {
+                when (uiState) {
+                    is RecordingListUiState.Loading -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(HandadeulSpacing.screenHorizontal),
+                            verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
+                        ) {
+                            repeat(3) { HandadeulSkeletonCard() }
+                        }
                     }
-                }
 
-                is RecordingListUiState.Error -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalSafeDrawingPadding()
-                            .padding(HandadeulSpacing.screenHorizontal),
-                    ) {
-                        HandadeulErrorState(
-                            title = "녹음 목록을 불러오지 못했어요",
-                            description = uiState.message,
-                            onRetry = onRetry,
-                        )
-                    }
-                }
-
-                is RecordingListUiState.Success -> {
-                    val content = uiState.content
-
-                    AnimatedVisibility(visible = isSearchVisible) {
+                    is RecordingListUiState.Error -> {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .horizontalSafeDrawingPadding()
-                                .padding(
-                                    horizontal = HandadeulSpacing.screenHorizontal,
-                                    vertical = HandadeulSpacing.xs,
-                                ),
+                                .padding(HandadeulSpacing.screenHorizontal),
                         ) {
-                            HandadeulTextField(
-                                value = content.searchQuery,
-                                onValueChange = onSearchQueryChange,
-                                placeholder = "제목 · 설교자 · 본문 · 기도제목 검색",
-                                singleLine = true,
-                                compact = true,
+                            HandadeulErrorState(
+                                title = "녹음 목록을 불러오지 못했어요",
+                                description = uiState.message,
+                                onRetry = onRetry,
                             )
                         }
                     }
 
-                    // 예배 종류 가로 슬라이드 필터 + 사용자 추가
-                    WorshipTypeHorizontalRow(
-                        types = content.availableWorshipTypes,
-                        selected = content.selectedWorshipType,
-                        includeAllOption = true,
-                        onSelect = onSelectWorshipType,
-                        onAddCustomType = onAddCustomWorshipType,
-                        onRemoveCustomType = onRemoveCustomWorshipType,
-                        contentPadding = PaddingValues(
-                            horizontal = HandadeulSpacing.screenHorizontal,
-                            vertical = HandadeulSpacing.xs,
-                        ),
-                        modifier = Modifier.horizontalSafeDrawingPadding(),
-                    )
+                    is RecordingListUiState.Success -> {
+                        val content = uiState.content
 
-                    if (content.filteredSermons.isEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .horizontalSafeDrawingPadding()
-                                .padding(
-                                    start = HandadeulSpacing.screenHorizontal,
-                                    end = HandadeulSpacing.screenHorizontal,
-                                    bottom = HandadeulSizes.bottomBarHeight + navBarBottom + HandadeulSpacing.xl + miniPlayerInset,
-                                ),
-                        ) {
-                            HandadeulEmptyState(
-                                iconRes = Res.drawable.ic_mic,
-                                title = if (content.sermons.isEmpty()) {
-                                    "녹음 파일이 없습니다"
-                                } else {
-                                    "조건에 맞는 설교가 없어요"
-                                },
-                                description = if (content.sermons.isEmpty()) {
-                                    "예배 중 빨간 마이크 버튼 1탭으로 바로 녹음을 시작하고, 본문과 기도제목을 정리해보세요."
-                                } else {
-                                    "필터나 검색어를 변경해보세요."
-                                },
-                                actionText = if (content.sermons.isEmpty()) "지금 녹음 시작" else null,
-                                onActionClick = if (content.sermons.isEmpty()) onStartRecording else null,
-                            )
-                        }
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .horizontalSafeDrawingPadding(),
-                            contentPadding = PaddingValues(
-                                start = HandadeulSpacing.screenHorizontal,
-                                end = HandadeulSpacing.screenHorizontal,
-                                top = HandadeulSpacing.sm,
-                                bottom = HandadeulSizes.bottomBarHeight +
-                                    HandadeulSizes.recordingMicFabSize +
-                                    HandadeulSpacing.xl +
-                                    navBarBottom +
-                                    miniPlayerInset,
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
-                        ) {
-                            item(key = "sermon_count") {
-                                Text(
-                                    text = "총 ${content.filteredSermons.size}개",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = extendedColors.textMuted,
-                                )
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            AnimatedVisibility(visible = isSearchVisible) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(
+                                            horizontal = HandadeulSpacing.screenHorizontal,
+                                            vertical = HandadeulSpacing.xs,
+                                        ),
+                                ) {
+                                    HandadeulTextField(
+                                        value = content.searchQuery,
+                                        onValueChange = onSearchQueryChange,
+                                        placeholder = "제목 · 설교자 · 본문 · 기도제목 검색",
+                                        singleLine = true,
+                                        compact = true,
+                                    )
+                                }
                             }
-                            items(content.filteredSermons, key = { it.id }) { sermon ->
-                                SermonArchiveCard(
-                                    sermon = sermon,
-                                    onClick = { onOpenSermonDetail(sermon.id) },
-                                )
+
+                            // 예배 종류 가로 슬라이드 필터 + 사용자 추가
+                            WorshipTypeHorizontalRow(
+                                types = content.availableWorshipTypes,
+                                selected = content.selectedWorshipType,
+                                includeAllOption = true,
+                                onSelect = onSelectWorshipType,
+                                onAddCustomType = onAddCustomWorshipType,
+                                onRemoveCustomType = onRemoveCustomWorshipType,
+                                contentPadding = PaddingValues(
+                                    horizontal = HandadeulSpacing.screenHorizontal,
+                                    vertical = HandadeulSpacing.xs,
+                                ),
+                            )
+
+                            if (content.filteredSermons.isEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(
+                                            start = HandadeulSpacing.screenHorizontal,
+                                            end = HandadeulSpacing.screenHorizontal,
+                                            bottom = bottomChromeInset + navBarBottom + HandadeulSpacing.xl + miniPlayerInset,
+                                        ),
+                                ) {
+                                    HandadeulEmptyState(
+                                        iconRes = Res.drawable.ic_mic,
+                                        title = if (content.sermons.isEmpty()) {
+                                            "녹음 파일이 없습니다"
+                                        } else {
+                                            "조건에 맞는 설교가 없어요"
+                                        },
+                                        description = if (content.sermons.isEmpty()) {
+                                            "예배 중 빨간 마이크 버튼 1탭으로 바로 녹음을 시작하고, 본문과 기도제목을 정리해보세요."
+                                        } else {
+                                            "필터나 검색어를 변경해보세요."
+                                        },
+                                        actionText = if (content.sermons.isEmpty()) "지금 녹음 시작" else null,
+                                        onActionClick = if (content.sermons.isEmpty()) onStartRecording else null,
+                                    )
+                                }
+                            } else {
+                                BoxWithConstraints(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth(),
+                                ) {
+                                    val isWideGrid = maxWidth >= HandadeulSizes.adaptiveWideBreakpoint
+                                    val sermonRows = remember(content.filteredSermons, isWideGrid) {
+                                        if (isWideGrid) content.filteredSermons.chunked(2) else emptyList()
+                                    }
+                                    LazyColumn(
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentPadding = PaddingValues(
+                                            start = HandadeulSpacing.screenHorizontal,
+                                            end = HandadeulSpacing.screenHorizontal,
+                                            top = HandadeulSpacing.sm,
+                                            bottom = bottomChromeInset +
+                                                HandadeulSizes.recordingMicFabSize +
+                                                HandadeulSpacing.xl +
+                                                navBarBottom +
+                                                miniPlayerInset,
+                                        ),
+                                        verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
+                                    ) {
+                                        item(key = "sermon_count", contentType = "sermon_count") {
+                                            Text(
+                                                text = "총 ${content.filteredSermons.size}개",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = extendedColors.textMuted,
+                                            )
+                                        }
+                                        if (isWideGrid) {
+                                            items(
+                                                items = sermonRows,
+                                                key = { row -> "sermon_row_${row.first().id}" },
+                                                contentType = { "sermon_grid_row" },
+                                            ) { rowItems ->
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
+                                                ) {
+                                                    rowItems.forEach { sermon ->
+                                                        SermonArchiveCard(
+                                                            sermon = sermon,
+                                                            onClick = { onOpenSermonDetail(sermon.id) },
+                                                            modifier = Modifier.weight(1f),
+                                                        )
+                                                    }
+                                                    if (rowItems.size == 1) {
+                                                        Spacer(modifier = Modifier.weight(1f))
+                                                    }
+                                                }
+                                            }
+                                        } else {
+                                            items(
+                                                items = content.filteredSermons,
+                                                key = { it.id },
+                                                contentType = { "sermon_card" },
+                                            ) { sermon ->
+                                                SermonArchiveCard(
+                                                    sermon = sermon,
+                                                    onClick = { onOpenSermonDetail(sermon.id) },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -334,8 +382,10 @@ fun RecordingTabScreen(
         }
 
         // 우측 하단 72dp 원형 마이크 FAB (1탭 즉시 녹음 시작 또는 진행 중 녹음 복귀)
+        val fabInteractionSource = remember { MutableInteractionSource() }
         Surface(
             onClick = if (isRecordingLive) onOpenActiveRecording else onStartRecording,
+            interactionSource = fabInteractionSource,
             shape = CircleShape,
             color = extendedColors.recordingAccent,
             contentColor = colorScheme.onError,
@@ -346,9 +396,10 @@ fun RecordingTabScreen(
                 .horizontalSafeDrawingPadding()
                 .padding(
                     end = HandadeulSpacing.screenHorizontal,
-                    bottom = HandadeulSizes.bottomBarHeight + HandadeulSpacing.md + navBarBottom + miniPlayerInset,
+                    bottom = bottomChromeInset + HandadeulSpacing.md + navBarBottom + miniPlayerInset,
                 )
-                .size(HandadeulSizes.recordingMicFabSize),
+                .size(HandadeulSizes.recordingMicFabSize)
+                .handadeulPressScale(fabInteractionSource),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
@@ -369,7 +420,7 @@ fun RecordingTabScreen(
                 .padding(
                     start = HandadeulSpacing.md,
                     end = HandadeulSpacing.md,
-                    bottom = HandadeulSizes.bottomBarHeight + navBarBottom + HandadeulSpacing.md + miniPlayerInset,
+                    bottom = bottomChromeInset + navBarBottom + HandadeulSpacing.md + miniPlayerInset,
                 ),
         )
     }
@@ -380,13 +431,18 @@ fun RecordingTabScreen(
 private fun SermonArchiveCard(
     sermon: SermonRecordingItem,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val extendedColors = HandadeulTheme.colors
+    val interactionSource = remember { MutableInteractionSource() }
 
     Surface(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+        interactionSource = interactionSource,
+        modifier = modifier
+            .fillMaxWidth()
+            .handadeulPressScale(interactionSource),
         shape = RoundedCornerShape(HandadeulRadii.lg),
         color = colorScheme.surface,
         border = BorderStroke(HandadeulBorders.defaultWidth, colorScheme.outlineVariant),

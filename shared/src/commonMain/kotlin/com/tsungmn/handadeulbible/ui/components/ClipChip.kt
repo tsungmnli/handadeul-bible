@@ -1,8 +1,8 @@
 package com.tsungmn.handadeulbible.ui.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -18,6 +18,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -28,10 +29,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.tsungmn.handadeulbible.ui.theme.HandadeulBorders
 import com.tsungmn.handadeulbible.ui.theme.HandadeulElevation
+import com.tsungmn.handadeulbible.ui.theme.HandadeulMotion
 import com.tsungmn.handadeulbible.ui.theme.HandadeulRadii
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSizes
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSpacing
 import com.tsungmn.handadeulbible.ui.theme.HandadeulTheme
+import com.tsungmn.handadeulbible.ui.theme.handadeulPressScale
 import handadeul_bible.shared.generated.resources.Res
 import handadeul_bible.shared.generated.resources.ic_bookmark
 import org.jetbrains.compose.resources.DrawableResource
@@ -55,13 +58,15 @@ fun ClipChip(
     val colorScheme = MaterialTheme.colorScheme
     val extendedColors = HandadeulTheme.colors
 
+    val interactionSource = remember { MutableInteractionSource() }
+
     val containerColor by animateColorAsState(
         targetValue = when {
             !enabled -> extendedColors.disabledNeutralContainer
             selected -> colorScheme.primary
             else -> colorScheme.surface
         },
-        animationSpec = tween(durationMillis = 180),
+        animationSpec = HandadeulMotion.colorSpec(),
         label = "clipChipContainer",
     )
     val contentColor by animateColorAsState(
@@ -70,7 +75,7 @@ fun ClipChip(
             selected -> colorScheme.onPrimary
             else -> colorScheme.onSurface
         },
-        animationSpec = tween(durationMillis = 180),
+        animationSpec = HandadeulMotion.colorSpec(),
         label = "clipChipContent",
     )
     val border = if (!selected && enabled) {
@@ -91,7 +96,12 @@ fun ClipChip(
         border = border,
         tonalElevation = HandadeulElevation.flat,
         shadowElevation = HandadeulElevation.flat,
+        interactionSource = interactionSource,
         modifier = modifier
+            .handadeulPressScale(
+                interactionSource = interactionSource,
+                enabled = enabled,
+            )
             .wrapContentWidth()
             .semantics {
                 this.selected = selected

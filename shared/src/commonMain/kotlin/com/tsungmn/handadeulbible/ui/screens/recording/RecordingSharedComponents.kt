@@ -59,6 +59,7 @@ import com.tsungmn.handadeulbible.domain.model.WorshipType
 import com.tsungmn.handadeulbible.ui.components.ClipChip
 import com.tsungmn.handadeulbible.ui.theme.HandadeulBorders
 import com.tsungmn.handadeulbible.ui.theme.HandadeulElevation
+import com.tsungmn.handadeulbible.ui.theme.HandadeulMotion
 import com.tsungmn.handadeulbible.ui.theme.HandadeulRadii
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSizes
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSpacing
@@ -116,7 +117,7 @@ fun WorshipTypeHorizontalRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (includeAllOption) {
-                item(key = "worship_all") {
+                item(key = "worship_all", contentType = "worship_filter_chip") {
                     ClipChip(
                         text = "전체",
                         selected = selected == null,
@@ -124,7 +125,11 @@ fun WorshipTypeHorizontalRow(
                     )
                 }
             }
-            items(types, key = { it.code }) { type ->
+            items(
+                items = types,
+                key = { it.code },
+                contentType = { type -> if (type.isDefault) "worship_default_chip" else "worship_custom_chip" },
+            ) { type ->
                 val isSelected = selected?.code == type.code
                 if (type.isDefault || onRemoveCustomType == null) {
                     ClipChip(
@@ -147,7 +152,7 @@ fun WorshipTypeHorizontalRow(
                     )
                 }
             }
-            item(key = "worship_add") {
+            item(key = "worship_add", contentType = "worship_add_chip") {
                 Surface(
                     onClick = {
                         if (isAdding) {
@@ -197,8 +202,28 @@ fun WorshipTypeHorizontalRow(
 
         AnimatedVisibility(
             visible = isAdding,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut(),
+            enter = expandVertically(
+                animationSpec = tween(
+                    durationMillis = HandadeulMotion.DurationStandard,
+                    easing = HandadeulMotion.EaseOutStrong,
+                ),
+            ) + fadeIn(
+                animationSpec = tween(
+                    durationMillis = HandadeulMotion.DurationFast,
+                    easing = HandadeulMotion.EaseOutStrong,
+                ),
+            ),
+            exit = shrinkVertically(
+                animationSpec = tween(
+                    durationMillis = HandadeulMotion.DurationFast,
+                    easing = HandadeulMotion.EaseOutStrong,
+                ),
+            ) + fadeOut(
+                animationSpec = tween(
+                    durationMillis = HandadeulMotion.DurationFast,
+                    easing = HandadeulMotion.EaseOutStrong,
+                ),
+            ),
         ) {
             LaunchedEffect(Unit) {
                 focusRequester.requestFocus()
@@ -293,12 +318,12 @@ private fun CustomWorshipTypeChip(
 
     val containerColor by animateColorAsState(
         targetValue = if (isSelected) colorScheme.primary else colorScheme.surface,
-        animationSpec = tween(durationMillis = 180),
+        animationSpec = HandadeulMotion.colorSpec(),
         label = "customWorshipContainer",
     )
     val contentColor by animateColorAsState(
         targetValue = if (isSelected) colorScheme.onPrimary else colorScheme.onSurface,
-        animationSpec = tween(durationMillis = 180),
+        animationSpec = HandadeulMotion.colorSpec(),
         label = "customWorshipContent",
     )
     val border = if (!isSelected) {

@@ -10,12 +10,14 @@ enum class DrawingToolType {
     HIGHLIGHTER,
 }
 
+@Immutable
 @Serializable
 data class DrawingPoint(
     val x: Float,
     val y: Float,
 )
 
+@Immutable
 @Serializable
 data class DrawingStroke(
     val tool: DrawingToolType,

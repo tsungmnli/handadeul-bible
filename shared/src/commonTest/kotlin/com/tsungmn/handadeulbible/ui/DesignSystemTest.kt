@@ -1,10 +1,13 @@
 package com.tsungmn.handadeulbible.ui
 
+import androidx.compose.ui.unit.dp
 import com.tsungmn.handadeulbible.ui.components.BibleTranslationOrder
 import com.tsungmn.handadeulbible.ui.components.HandadeulButtonVariant
 import com.tsungmn.handadeulbible.ui.components.HandadeulTab
+import com.tsungmn.handadeulbible.ui.components.HandadeulWindowWidthClass
 import com.tsungmn.handadeulbible.ui.components.RecordingStatus
 import com.tsungmn.handadeulbible.ui.components.VerseSelectionMode
+import com.tsungmn.handadeulbible.ui.components.resolveWindowWidthClass
 import com.tsungmn.handadeulbible.ui.navigation.GlobalAppState
 import com.tsungmn.handadeulbible.ui.navigation.HandadeulRoute
 import com.tsungmn.handadeulbible.ui.navigation.HandadeulThemeMode
@@ -15,7 +18,9 @@ import com.tsungmn.handadeulbible.ui.navigation.toTabOrNull
 import com.tsungmn.handadeulbible.ui.theme.DarkHandadeulExtendedColors
 import com.tsungmn.handadeulbible.ui.theme.HandadeulDarkColorScheme
 import com.tsungmn.handadeulbible.ui.theme.HandadeulLightColorScheme
+import com.tsungmn.handadeulbible.ui.theme.HandadeulMotion
 import com.tsungmn.handadeulbible.ui.theme.HandadeulScriptType
+import com.tsungmn.handadeulbible.ui.theme.HandadeulSizes
 import com.tsungmn.handadeulbible.ui.theme.LightHandadeulExtendedColors
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -146,5 +151,33 @@ class DesignSystemTest {
         assertNull(HandadeulRoute.BiblePassagePicker("s1").toTabOrNull())
         assertNull(HandadeulRoute.ReadingPlan.toTabOrNull())
         assertNull(HandadeulRoute.ReadingPlanWizard.toTabOrNull())
+    }
+
+    @Test
+    fun adaptiveWindowWidthClassAndBreakpointsMatchSpec() {
+        assertEquals(HandadeulWindowWidthClass.COMPACT, resolveWindowWidthClass(0.dp))
+        assertEquals(HandadeulWindowWidthClass.COMPACT, resolveWindowWidthClass(599.dp))
+        assertEquals(HandadeulWindowWidthClass.MEDIUM, resolveWindowWidthClass(600.dp))
+        assertEquals(HandadeulWindowWidthClass.MEDIUM, resolveWindowWidthClass(839.dp))
+        assertEquals(HandadeulWindowWidthClass.EXPANDED, resolveWindowWidthClass(840.dp))
+        assertEquals(HandadeulWindowWidthClass.EXPANDED, resolveWindowWidthClass(1280.dp))
+
+        assertEquals(HandadeulSizes.adaptiveWideBreakpoint, HandadeulSizes.splitWideLayoutBreakpoint)
+        assertEquals(HandadeulSizes.adaptiveWideBreakpoint, HandadeulSizes.landscapeSearchBreakpoint)
+        assertEquals(600.dp, HandadeulSizes.adaptiveWideBreakpoint)
+        assertEquals(840.dp, HandadeulSizes.adaptiveExpandedBreakpoint)
+        assertEquals(80.dp, HandadeulSizes.navigationRailWidth)
+        assertEquals(720.dp, HandadeulSizes.readableMaxWidth)
+        assertEquals(1040.dp, HandadeulSizes.dashboardMaxWidth)
+    }
+
+    @Test
+    fun motionTokensMaintainRestrainedTimingsAndScales() {
+        assertEquals(110, HandadeulMotion.DurationInstant)
+        assertEquals(150, HandadeulMotion.DurationFast)
+        assertEquals(200, HandadeulMotion.DurationStandard)
+        assertEquals(240, HandadeulMotion.DurationSheet)
+        assertEquals(0.97f, HandadeulMotion.PressScale)
+        assertEquals(0.985f, HandadeulMotion.PressScaleSubtle)
     }
 }

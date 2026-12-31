@@ -13,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -62,6 +63,7 @@ import com.tsungmn.handadeulbible.domain.model.DrawingPoint
 import com.tsungmn.handadeulbible.domain.model.DrawingStroke
 import com.tsungmn.handadeulbible.domain.model.DrawingToolType
 import com.tsungmn.handadeulbible.domain.model.VerseMemoItem
+import com.tsungmn.handadeulbible.ui.components.AdaptiveContentContainer
 import com.tsungmn.handadeulbible.ui.components.HandadeulBottomSheet
 import com.tsungmn.handadeulbible.ui.components.HandadeulSheetActionRow
 import com.tsungmn.handadeulbible.ui.components.bottomSystemOrImePadding
@@ -289,19 +291,31 @@ fun BibleMemoEditorScreen(
             color = extendedColors.divider,
         )
 
-        // 본문 스크롤 영역
-        Column(
+        // 본문 스크롤 영역 (넓은 화면에서는 readableMaxWidth / 드로잉 활성 시 좌우 2단)
+        BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .horizontalSafeDrawingPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(
-                    horizontal = HandadeulSpacing.screenHorizontal,
-                    vertical = HandadeulSpacing.md,
-                ),
-            verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.md),
+                .horizontalSafeDrawingPadding(),
         ) {
+            val isWide = maxWidth >= HandadeulSizes.adaptiveWideBreakpoint
+            val showDrawingBlock = isCanvasVisible || editorMode == MemoEditorMode.DRAW
+            val isSideBySide = isWide && showDrawingBlock
+
+            AdaptiveContentContainer(
+                maxWidth = if (isSideBySide) HandadeulSizes.dashboardMaxWidth else HandadeulSizes.readableMaxWidth,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(
+                            horizontal = HandadeulSpacing.screenHorizontal,
+                            vertical = HandadeulSpacing.md,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.md),
+                ) {
             // 1. 선택 구절 접기/펼치기 카드 (Noto Serif)
             if (session.selectedVerses.isNotEmpty()) {
                 Surface(
@@ -496,70 +510,77 @@ fun BibleMemoEditorScreen(
                 }
             }
 
-            // 3. 독립 텍스트 메모 입력 블록
-            Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs)) {
-                Text(
-                    text = "텍스트 메모",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = extendedColors.textMuted,
-                )
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = HandadeulSizes.memoTextMinHeight),
-                    shape = RoundedCornerShape(HandadeulRadii.lg),
-                    color = colorScheme.surface,
-                    border = BorderStroke(
-                        width = if (editorMode == MemoEditorMode.KEYBOARD) {
-                            HandadeulBorders.selectedWidth
-                        } else {
-                            HandadeulBorders.defaultWidth
-                        },
-                        color = if (editorMode == MemoEditorMode.KEYBOARD) {
-                            colorScheme.primary.copy(alpha = 0.5f)
-                        } else {
-                            colorScheme.outlineVariant
-                        },
-                    ),
-                    tonalElevation = HandadeulElevation.flat,
-                    shadowElevation = HandadeulElevation.flat,
+            // 3 & 4. 텍스트 메모 + 벡터 드로잉 캔버스 (넓은 화면에서 드로잉 활성 시 좌/우 2단 배치)
+            val textEditorSection: @Composable (Modifier) -> Unit = { sectionModifier ->
+                Column(
+                    modifier = sectionModifier,
+                    verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
                 ) {
-                    Box(
+                    Text(
+                        text = "텍스트 메모",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = extendedColors.textMuted,
+                    )
+                    Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(HandadeulSpacing.md),
-                    ) {
-                        if (memoText.isEmpty()) {
-                            Text(
-                                text = "말씀 묵상이나 설교 핵심을 자유롭게 적어보세요.",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = extendedColors.textMuted,
-                            )
-                        }
-                        BasicTextField(
-                            value = memoText,
-                            onValueChange = { updated ->
-                                if (updated != memoText) {
-                                    pushUndo(textUndoStack, memoText)
-                                    textRedoStack.clear()
-                                    memoText = updated
-                                }
+                            .defaultMinSize(minHeight = HandadeulSizes.memoTextMinHeight),
+                        shape = RoundedCornerShape(HandadeulRadii.lg),
+                        color = colorScheme.surface,
+                        border = BorderStroke(
+                            width = if (editorMode == MemoEditorMode.KEYBOARD) {
+                                HandadeulBorders.selectedWidth
+                            } else {
+                                HandadeulBorders.defaultWidth
                             },
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                color = colorScheme.onSurface,
-                            ),
-                            cursorBrush = SolidColor(colorScheme.primary),
+                            color = if (editorMode == MemoEditorMode.KEYBOARD) {
+                                colorScheme.primary.copy(alpha = 0.5f)
+                            } else {
+                                colorScheme.outlineVariant
+                            },
+                        ),
+                        tonalElevation = HandadeulElevation.flat,
+                        shadowElevation = HandadeulElevation.flat,
+                    ) {
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .defaultMinSize(minHeight = HandadeulSizes.memoTextMinHeight),
-                        )
+                                .padding(HandadeulSpacing.md),
+                        ) {
+                            if (memoText.isEmpty()) {
+                                Text(
+                                    text = "말씀 묵상이나 설교 핵심을 자유롭게 적어보세요.",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = extendedColors.textMuted,
+                                )
+                            }
+                            BasicTextField(
+                                value = memoText,
+                                onValueChange = { updated ->
+                                    if (updated != memoText) {
+                                        pushUndo(textUndoStack, memoText)
+                                        textRedoStack.clear()
+                                        memoText = updated
+                                    }
+                                },
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                    color = colorScheme.onSurface,
+                                ),
+                                cursorBrush = SolidColor(colorScheme.primary),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = HandadeulSizes.memoTextMinHeight),
+                            )
+                        }
                     }
                 }
             }
 
-            // 4. 독립 벡터 드로잉 캔버스 블록 (정규화 좌표 0f..1f)
-            if (isCanvasVisible || editorMode == MemoEditorMode.DRAW) {
-                Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs)) {
+            val drawingCanvasSection: @Composable (Modifier) -> Unit = { sectionModifier ->
+                Column(
+                    modifier = sectionModifier,
+                    verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -610,43 +631,62 @@ fun BibleMemoEditorScreen(
                             .height(HandadeulSizes.drawingCanvasHeight),
                     )
                 }
-            } else {
-                Surface(
-                    onClick = {
-                        isCanvasVisible = true
-                        editorMode = MemoEditorMode.DRAW
-                        activeTool = ActiveDrawTool.PEN
-                    },
+            }
+
+            if (isSideBySide) {
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(HandadeulRadii.md),
-                    color = colorScheme.surface,
-                    border = BorderStroke(HandadeulBorders.defaultWidth, colorScheme.outlineVariant),
-                    tonalElevation = HandadeulElevation.flat,
-                    shadowElevation = HandadeulElevation.flat,
+                    horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.md),
+                    verticalAlignment = Alignment.Top,
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = HandadeulSizes.minTouchTarget)
-                            .padding(
-                                horizontal = HandadeulSpacing.md,
-                                vertical = HandadeulSpacing.sm,
-                            ),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
+                    textEditorSection(Modifier.weight(1f))
+                    drawingCanvasSection(Modifier.weight(1f))
+                }
+            } else {
+                textEditorSection(Modifier.fillMaxWidth())
+
+                if (showDrawingBlock) {
+                    drawingCanvasSection(Modifier.fillMaxWidth())
+                } else {
+                    Surface(
+                        onClick = {
+                            isCanvasVisible = true
+                            editorMode = MemoEditorMode.DRAW
+                            activeTool = ActiveDrawTool.PEN
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(HandadeulRadii.md),
+                        color = colorScheme.surface,
+                        border = BorderStroke(HandadeulBorders.defaultWidth, colorScheme.outlineVariant),
+                        tonalElevation = HandadeulElevation.flat,
+                        shadowElevation = HandadeulElevation.flat,
                     ) {
-                        Icon(
-                            painter = painterResource(Res.drawable.ic_draw),
-                            contentDescription = null,
-                            modifier = Modifier.size(HandadeulSizes.iconInline),
-                            tint = colorScheme.primary,
-                        )
-                        Text(
-                            text = "손글씨·스케치 영역 열기",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = colorScheme.onSurface,
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = HandadeulSizes.minTouchTarget)
+                                .padding(
+                                    horizontal = HandadeulSpacing.md,
+                                    vertical = HandadeulSpacing.sm,
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
+                        ) {
+                            Icon(
+                                painter = painterResource(Res.drawable.ic_draw),
+                                contentDescription = null,
+                                modifier = Modifier.size(HandadeulSizes.iconInline),
+                                tint = colorScheme.primary,
+                            )
+                            Text(
+                                text = "손글씨·스케치 영역 열기",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colorScheme.onSurface,
+                            )
+                        }
                     }
+                }
+            }
                 }
             }
         }

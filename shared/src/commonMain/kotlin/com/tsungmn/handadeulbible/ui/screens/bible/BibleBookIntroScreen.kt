@@ -23,6 +23,7 @@ import com.tsungmn.handadeulbible.core.platform.PlatformBackHandler
 import com.tsungmn.handadeulbible.domain.model.BookIntroSection
 import com.tsungmn.handadeulbible.domain.model.BookIntroduction
 import com.tsungmn.handadeulbible.domain.model.LanguageInfo
+import com.tsungmn.handadeulbible.ui.components.AdaptiveContentContainer
 import com.tsungmn.handadeulbible.ui.components.ClipChip
 import com.tsungmn.handadeulbible.ui.components.HandadeulEmptyState
 import com.tsungmn.handadeulbible.ui.components.HandadeulTopBar
@@ -57,10 +58,16 @@ fun BibleBookIntroScreen(
             onNavigateBack = onNavigateBack,
         )
 
+        AdaptiveContentContainer(
+            maxWidth = HandadeulSizes.readableMaxWidth,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .horizontalSafeDrawingPadding(),
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .horizontalSafeDrawingPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(
                     start = HandadeulSpacing.screenHorizontal,
@@ -84,7 +91,11 @@ fun BibleBookIntroScreen(
                     horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    items(availableLanguages, key = { it.code }) { lang ->
+                    items(
+                        items = availableLanguages,
+                        key = { it.code },
+                        contentType = { "language_chip" },
+                    ) { lang ->
                         ClipChip(
                             text = lang.nativeName,
                             selected = selectedLanguageCode == lang.code,
@@ -120,6 +131,7 @@ fun BibleBookIntroScreen(
                     }
                 }
             }
+        }
         }
     }
 }

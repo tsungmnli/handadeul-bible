@@ -1,6 +1,7 @@
 package com.tsungmn.handadeulbible.ui.screens.recording
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -50,6 +51,7 @@ import com.tsungmn.handadeulbible.core.audio.OfflineSttModelInfo
 import com.tsungmn.handadeulbible.domain.sermon.LiveTranscriptAggregator
 import com.tsungmn.handadeulbible.ui.theme.HandadeulBorders
 import com.tsungmn.handadeulbible.ui.theme.HandadeulElevation
+import com.tsungmn.handadeulbible.ui.theme.HandadeulMotion
 import com.tsungmn.handadeulbible.ui.theme.HandadeulRadii
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSizes
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSpacing
@@ -188,8 +190,28 @@ fun SermonTranscriptSection(
         // 인라인 `?` 도움말 배너
         AnimatedVisibility(
             visible = showHelp,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut(),
+            enter = expandVertically(
+                animationSpec = tween(
+                    durationMillis = HandadeulMotion.DurationStandard,
+                    easing = HandadeulMotion.EaseOutStrong,
+                ),
+            ) + fadeIn(
+                animationSpec = tween(
+                    durationMillis = HandadeulMotion.DurationFast,
+                    easing = HandadeulMotion.EaseOutStrong,
+                ),
+            ),
+            exit = shrinkVertically(
+                animationSpec = tween(
+                    durationMillis = HandadeulMotion.DurationFast,
+                    easing = HandadeulMotion.EaseOutStrong,
+                ),
+            ) + fadeOut(
+                animationSpec = tween(
+                    durationMillis = HandadeulMotion.DurationFast,
+                    easing = HandadeulMotion.EaseOutStrong,
+                ),
+            ),
         ) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -259,7 +281,7 @@ fun SermonTranscriptSection(
                         horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        item {
+                        item(key = "transcript_dictate", contentType = "transcript_action_pill") {
                             CompactActionPill(
                                 label = if (isListening) "중지" else "받아쓰기",
                                 isPrimary = isListening,
@@ -267,7 +289,7 @@ fun SermonTranscriptSection(
                                 onClick = { onToggleDictation(sourceLanguageCode) },
                             )
                         }
-                        item {
+                        item(key = "transcript_edit", contentType = "transcript_action_pill") {
                             CompactActionPill(
                                 label = if (isEditMode) "완료" else "편집",
                                 isPrimary = isEditMode,
@@ -279,7 +301,7 @@ fun SermonTranscriptSection(
                             )
                         }
                         if (transcriptDraft.isNotBlank() && !isEditMode) {
-                            item {
+                            item(key = "transcript_copy", contentType = "transcript_action_pill") {
                                 CompactActionPill(
                                     label = "복사",
                                     isPrimary = false,
@@ -289,7 +311,7 @@ fun SermonTranscriptSection(
                             }
                         }
                         if (parsedParagraphs.size > 2 && !isEditMode) {
-                            item {
+                            item(key = "transcript_search", contentType = "transcript_action_pill") {
                                 CompactActionPill(
                                     label = "검색",
                                     isPrimary = showSearch,
@@ -302,7 +324,7 @@ fun SermonTranscriptSection(
                             }
                         }
                         if (hasHiddenParagraphs && isExpanded && !isEditMode) {
-                            item {
+                            item(key = "transcript_collapse", contentType = "transcript_action_pill") {
                                 CompactActionPill(
                                     label = "접기",
                                     isPrimary = false,
@@ -319,8 +341,28 @@ fun SermonTranscriptSection(
                     visible = isListening ||
                         !speechSnapshot.errorMessage.isNullOrBlank() ||
                         speechSnapshot.fullText.isNotBlank(),
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut(),
+                    enter = expandVertically(
+                        animationSpec = tween(
+                            durationMillis = HandadeulMotion.DurationStandard,
+                            easing = HandadeulMotion.EaseOutStrong,
+                        ),
+                    ) + fadeIn(
+                        animationSpec = tween(
+                            durationMillis = HandadeulMotion.DurationFast,
+                            easing = HandadeulMotion.EaseOutStrong,
+                        ),
+                    ),
+                    exit = shrinkVertically(
+                        animationSpec = tween(
+                            durationMillis = HandadeulMotion.DurationFast,
+                            easing = HandadeulMotion.EaseOutStrong,
+                        ),
+                    ) + fadeOut(
+                        animationSpec = tween(
+                            durationMillis = HandadeulMotion.DurationFast,
+                            easing = HandadeulMotion.EaseOutStrong,
+                        ),
+                    ),
                 ) {
                     val committed = speechSnapshot.committedText.trim()
                     val partial = speechSnapshot.partialText.trim()
@@ -406,8 +448,28 @@ fun SermonTranscriptSection(
                 // 전사 내 검색 바 (세로 정중앙 정렬 · 44dp 컴팩트 높이)
                 AnimatedVisibility(
                     visible = showSearch && !isEditMode && parsedParagraphs.isNotEmpty(),
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut(),
+                    enter = expandVertically(
+                        animationSpec = tween(
+                            durationMillis = HandadeulMotion.DurationStandard,
+                            easing = HandadeulMotion.EaseOutStrong,
+                        ),
+                    ) + fadeIn(
+                        animationSpec = tween(
+                            durationMillis = HandadeulMotion.DurationFast,
+                            easing = HandadeulMotion.EaseOutStrong,
+                        ),
+                    ),
+                    exit = shrinkVertically(
+                        animationSpec = tween(
+                            durationMillis = HandadeulMotion.DurationFast,
+                            easing = HandadeulMotion.EaseOutStrong,
+                        ),
+                    ) + fadeOut(
+                        animationSpec = tween(
+                            durationMillis = HandadeulMotion.DurationFast,
+                            easing = HandadeulMotion.EaseOutStrong,
+                        ),
+                    ),
                 ) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),

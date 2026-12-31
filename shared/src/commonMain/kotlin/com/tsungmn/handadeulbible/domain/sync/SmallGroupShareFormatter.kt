@@ -1,8 +1,10 @@
 package com.tsungmn.handadeulbible.domain.sync
 
+import androidx.compose.runtime.Immutable
 import com.tsungmn.handadeulbible.domain.model.SermonDetailData
 import com.tsungmn.handadeulbible.domain.model.formatDurationMs
 
+@Immutable
 data class SmallGroupShareOptions(
     val includePassages: Boolean = true,
     val includeApplication: Boolean = true,
