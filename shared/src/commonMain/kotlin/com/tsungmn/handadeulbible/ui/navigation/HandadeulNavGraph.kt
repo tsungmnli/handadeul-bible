@@ -60,6 +60,9 @@ import com.tsungmn.handadeulbible.domain.UserPreferenceKeys
 import com.tsungmn.handadeulbible.domain.backup.HandadeulBackupCodec
 import com.tsungmn.handadeulbible.domain.backup.HandadeulMarkdownExporter
 import com.tsungmn.handadeulbible.domain.loadCopyFormatSettings
+import com.tsungmn.handadeulbible.domain.share.ShareVerseLine
+import com.tsungmn.handadeulbible.domain.share.VerseShareCardPayload
+import com.tsungmn.handadeulbible.ui.components.share.VerseShareCardScreen
 import com.tsungmn.handadeulbible.domain.model.LanguageInfo
 import com.tsungmn.handadeulbible.domain.model.TranslationInfo
 import com.tsungmn.handadeulbible.domain.model.WorshipType
@@ -160,6 +163,9 @@ sealed interface HandadeulRoute {
 
     @Serializable
     data object Settings : HandadeulRoute
+
+    @Serializable
+    data object VerseShareCard : HandadeulRoute
 }
 
 fun HandadeulTab.toRoute(): HandadeulRoute = when (this) {
@@ -186,6 +192,7 @@ fun HandadeulRoute.toTabOrNull(): HandadeulTab? = when (this) {
     is HandadeulRoute.BiblePassagePicker,
     HandadeulRoute.ReadingPlan,
     HandadeulRoute.ReadingPlanWizard,
+    HandadeulRoute.VerseShareCard,
     -> null
 }
 
@@ -280,6 +287,7 @@ fun HandadeulAppShell(
     var availableLanguages by remember { mutableStateOf<List<LanguageInfo>>(emptyList()) }
     var availableTranslations by remember { mutableStateOf<List<TranslationInfo>>(emptyList()) }
     var copyFormatSettings by remember { mutableStateOf(BibleCopyFormatSettings()) }
+    var activeSharePayload by remember { mutableStateOf<VerseShareCardPayload?>(null) }
 
     fun persistPreference(key: String, value: String) {
         prefClock += 1
@@ -419,6 +427,44 @@ fun HandadeulAppShell(
                                                 )
                                                 navigateToTab(HandadeulTab.BIBLE)
                                             },
+                                            onShareDailyVerse = { dailyVerse ->
+                                                coroutineScope.launch {
+                                                    val bibleContent = (bibleViewModel.uiState.value as? BibleUiState.Success)?.content
+                                                    val primaryName = availableTranslations
+                                                        .firstOrNull { it.id == dailyVerse.translationId }?.name
+                                                        ?: bibleContent?.primaryTranslation?.name
+                                                        ?: "개역개정"
+                                                    val secondaryTr = bibleContent?.secondaryTranslation
+                                                    val secondaryVerse = if (secondaryTr != null && secondaryTr.id != dailyVerse.translationId) {
+                                                        repositories.content.getVerse(
+                                                            translationId = secondaryTr.id,
+                                                            bookId = dailyVerse.bookId,
+                                                            chapter = dailyVerse.chapter,
+                                                            verse = dailyVerse.verse,
+                                                        )
+                                                    } else {
+                                                        null
+                                                    }
+                                                    activeSharePayload = VerseShareCardPayload(
+                                                        bookId = dailyVerse.bookId,
+                                                        bookName = dailyVerse.bookName,
+                                                        chapter = dailyVerse.chapter,
+                                                        verses = listOf(
+                                                            ShareVerseLine(
+                                                                verseNumber = dailyVerse.verse,
+                                                                primaryText = dailyVerse.text,
+                                                                secondaryText = secondaryVerse?.text,
+                                                            ),
+                                                        ),
+                                                        primaryTranslationName = primaryName,
+                                                        secondaryTranslationName = secondaryTr?.takeIf { secondaryVerse != null }?.name,
+                                                        secondaryBookName = secondaryVerse?.bookName?.takeIf { it != dailyVerse.bookName },
+                                                        primaryLanguageCode = dailyVerse.languageCode,
+                                                        secondaryLanguageCode = secondaryTr?.takeIf { secondaryVerse != null }?.languageCode,
+                                                    )
+                                                    navController.navigate(HandadeulRoute.VerseShareCard)
+                                                }
+                                            },
                                             onOpenReadingPlan = {
                                                 readingPlanViewModel.refresh()
                                                 navController.navigate(HandadeulRoute.ReadingPlan)
@@ -467,6 +513,13 @@ fun HandadeulAppShell(
                                                 navController.navigate(HandadeulRoute.BibleMemoEditor)
                                             },
                                             onBuildCopyTextForSelected = bibleViewModel::buildCopyTextForSelected,
+                                            onOpenShareCardSelected = {
+                                                val payload = bibleViewModel.buildShareCardPayloadForSelected()
+                                                if (payload != null) {
+                                                    activeSharePayload = payload
+                                                    navController.navigate(HandadeulRoute.VerseShareCard)
+                                                }
+                                            },
                                             onIncreaseFontScale = bibleViewModel::increaseFontScale,
                                             onDecreaseFontScale = bibleViewModel::decreaseFontScale,
                                             onOpenSearchPage = {
@@ -1146,6 +1199,21 @@ fun HandadeulAppShell(
                         },
                         onNavigateBack = { navController.popBackStack() },
                     )
+                }
+
+                composable<HandadeulRoute.VerseShareCard> {
+                    val payload = activeSharePayload
+                    if (payload != null) {
+                        VerseShareCardScreen(
+                            payload = payload,
+                            onNavigateBack = { navController.popBackStack() },
+                        )
+                    } else {
+                        HandadeulTopBar(
+                            title = "말씀 카드 공유",
+                            onNavigateBack = { navController.popBackStack() },
+                        )
+                    }
                 }
             }
         }

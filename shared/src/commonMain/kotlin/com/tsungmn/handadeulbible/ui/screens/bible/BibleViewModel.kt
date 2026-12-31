@@ -14,6 +14,8 @@ import com.tsungmn.handadeulbible.domain.model.VerseMemoItem
 import com.tsungmn.handadeulbible.domain.model.VisualMediaAttachment
 import com.tsungmn.handadeulbible.domain.repository.ContentRepository
 import com.tsungmn.handadeulbible.domain.repository.UserRepository
+import com.tsungmn.handadeulbible.domain.share.ShareVerseLine
+import com.tsungmn.handadeulbible.domain.share.VerseShareCardPayload
 import com.tsungmn.handadeulbible.domain.saveCopyFormatSettings
 import com.tsungmn.handadeulbible.ui.theme.HandadeulScriptType
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -1469,6 +1471,59 @@ class BibleViewModel(
             )
         }
         return formatted
+    }
+
+    fun buildShareCardPayloadForSelected(): VerseShareCardPayload? {
+        val state = (_uiState.value as? BibleUiState.Success)?.content ?: return null
+        val selected = state.selectedVerses.sorted()
+        if (selected.isEmpty()) return null
+
+        val useSecondary = state.isSplitMode &&
+            state.selectionPane == SplitPaneTarget.SECONDARY &&
+            state.secondaryPane != null
+        val targetBook = if (useSecondary) state.secondaryPane.currentBook else state.currentBook
+        val targetChapter = if (useSecondary) state.secondaryPane.chapter else state.chapter
+        val targetVerses = if (useSecondary) state.secondaryPane.verses else state.verses
+
+        val lines = selected.mapNotNull { num ->
+            targetVerses.firstOrNull { it.verseNumber == num }?.let { vm ->
+                ShareVerseLine(
+                    verseNumber = vm.verseNumber,
+                    primaryText = vm.primaryText,
+                    secondaryText = vm.secondaryText,
+                )
+            }
+        }
+        if (lines.isEmpty()) return null
+
+        val secondaryLang = state.secondaryTranslation?.languageCode
+        val secondaryBookName = if (secondaryLang != null && secondaryLang != targetBook.languageCode) {
+            state.allLanguageBooks.firstOrNull {
+                it.languageCode == secondaryLang && it.bookId == targetBook.bookId
+            }?.fullName
+        } else {
+            null
+        }
+
+        updateContent {
+            it.copy(
+                selectedVerses = emptySet(),
+                selectionModeState = VerseSelectionModeState.Idle,
+                lockedGroupRange = null,
+            )
+        }
+
+        return VerseShareCardPayload(
+            bookId = targetBook.bookId,
+            bookName = targetBook.fullName,
+            chapter = targetChapter,
+            verses = lines,
+            primaryTranslationName = state.primaryTranslation.name,
+            secondaryTranslationName = state.secondaryTranslation?.name,
+            secondaryBookName = secondaryBookName,
+            primaryLanguageCode = state.primaryTranslation.languageCode,
+            secondaryLanguageCode = state.secondaryTranslation?.languageCode,
+        )
     }
 
     // --- Quick Jump / Search / Sheets / Book Intro ---

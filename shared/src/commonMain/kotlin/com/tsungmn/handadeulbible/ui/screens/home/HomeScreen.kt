@@ -62,6 +62,7 @@ import handadeul_bible.shared.generated.resources.ic_edit
 import handadeul_bible.shared.generated.resources.ic_history_2
 import handadeul_bible.shared.generated.resources.ic_import_contacts
 import handadeul_bible.shared.generated.resources.ic_mic
+import handadeul_bible.shared.generated.resources.ic_share
 import handadeul_bible.shared.generated.resources.ic_tune
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
@@ -80,6 +81,7 @@ fun HomeScreen(
     scriptureScale: Float,
     onOpenSettings: () -> Unit,
     onOpenDailyVerse: (DailyVerse) -> Unit,
+    onShareDailyVerse: (DailyVerse) -> Unit = {},
     onOpenReadingPlan: () -> Unit,
     onStartRecording: () -> Unit,
     onOpenRecentSermon: (String) -> Unit,
@@ -147,6 +149,7 @@ fun HomeScreen(
                         dailyVerse = data.dailyVerse,
                         scriptureScale = scriptureScale,
                         onOpenVerse = { onOpenDailyVerse(data.dailyVerse) },
+                        onShareVerse = { onShareDailyVerse(data.dailyVerse) },
                     )
                     Spacer(modifier = Modifier.height(HandadeulSizes.homeSectionGap))
                     Column(
@@ -186,6 +189,7 @@ private fun DailyVerseEditorialSection(
     dailyVerse: DailyVerse,
     scriptureScale: Float,
     onOpenVerse: () -> Unit,
+    onShareVerse: () -> Unit = {},
 ) {
     val scriptType = when (dailyVerse.languageCode) {
         "mn", "en" -> HandadeulScriptType.LATIN_CYRILLIC
@@ -229,20 +233,36 @@ private fun DailyVerseEditorialSection(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            Box(
-                modifier = Modifier
-                    .defaultMinSize(minHeight = HandadeulSizes.minTouchTarget)
-                    .clip(RoundedCornerShape(HandadeulRadii.sm))
-                    .clickable(role = Role.Button, onClick = onOpenVerse)
-                    .padding(horizontal = HandadeulSpacing.xs),
-                contentAlignment = Alignment.CenterEnd,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xxs),
             ) {
-                Text(
-                    text = "말씀 보러 가기 →",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                )
+                IconButton(
+                    onClick = onShareVerse,
+                    modifier = Modifier.size(HandadeulSizes.minTouchTarget),
+                ) {
+                    Icon(
+                        painter = painterResource(Res.drawable.ic_share),
+                        contentDescription = "오늘의 말씀 카드 공유",
+                        modifier = Modifier.size(HandadeulSizes.iconInline),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = HandadeulSizes.minTouchTarget)
+                        .clip(RoundedCornerShape(HandadeulRadii.sm))
+                        .clickable(role = Role.Button, onClick = onOpenVerse)
+                        .padding(horizontal = HandadeulSpacing.xs),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    Text(
+                        text = "말씀 보러 가기 →",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }

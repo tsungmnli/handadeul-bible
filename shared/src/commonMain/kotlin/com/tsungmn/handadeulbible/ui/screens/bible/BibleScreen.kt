@@ -176,6 +176,7 @@ fun BibleScreen(
     onOpenMemoEditorForVerse: (verseNumber: Int, pane: SplitPaneTarget) -> Unit = { _, _ -> },
     onOpenSermonDetail: (String) -> Unit = {},
     onBuildCopyTextForSelected: () -> String?,
+    onOpenShareCardSelected: () -> Unit = {},
     onIncreaseFontScale: () -> Unit,
     onDecreaseFontScale: () -> Unit,
     onOpenSearchPage: () -> Unit,
@@ -1031,16 +1032,11 @@ fun BibleScreen(
                     }
                 },
                 onOpenDictionary = {
-                    onShowMessage("다국어 형태소 사전은 Phase 5에서 연결됩니다.")
+                    onShowMessage("다국어 형태소 사전은 준비 중입니다.")
                 },
                 onToggleBookmark = onToggleBookmarkSelected,
                 onOpenMemo = onOpenMemoEditorSelected,
-                onShare = {
-                    onBuildCopyTextForSelected()?.let { copied ->
-                        clipboardManager.setText(AnnotatedString(copied))
-                        onShowMessage("공유용 구절 텍스트를 복사했어요.")
-                    }
-                },
+                onShare = onOpenShareCardSelected,
             )
         }
 

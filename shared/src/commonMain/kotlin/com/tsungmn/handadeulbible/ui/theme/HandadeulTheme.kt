@@ -461,6 +461,66 @@ object HandadeulSizes {
     val timestampComposerMinHeight: Dp = 44.dp
     val readingPlanBookCardWidth: Dp = 144.dp
     val calendarDayCellSize: Dp = 40.dp
+    val shareCardPreviewMaxHeight: Dp = 360.dp
+    val shareCardPreviewMaxWidth: Dp = 340.dp
+    val shareCardAccentBarWidth: Dp = 28.dp
+    val shareCardMarginLarge: Dp = 28.dp
+    val shareCardMarginMedium: Dp = 24.dp
+    val shareCardMarginCompact: Dp = 20.dp
+    val shareCardFrameInset: Dp = 14.dp
+    val shareCardFrameHairline: Dp = 0.75.dp
+    val shareCardDotSize: Dp = 2.5.dp
+    val shareCardDotGap: Dp = 6.dp
+    val shareCardRuleWidth: Dp = 24.dp
+    val shareCardSwatchSize: Dp = 34.dp
+    val shareCardSwatchTouchSize: Dp = 44.dp
+    val shareCardPreviewMinHeight: Dp = 240.dp
+    val shareCardOptionDividerHeight: Dp = 14.dp
+    val shareCardTabBarHeight: Dp = 38.dp
+    val shareCardTabInset: Dp = 3.dp
+    val shareCardTrayHeight: Dp = 120.dp
+    val shareCardRowLabelWidth: Dp = 34.dp
+    val shareCardOptionCardHeight: Dp = 52.dp
+    val shareCardToggleRowHeight: Dp = 38.dp
+    val shareCardWireframeWidth: Dp = 24.dp
+    val shareCardWireframeHeight: Dp = 24.dp
+    val shareCardWireframeLineThickness: Dp = 1.5.dp
+    val shareCardWireframeLineGap: Dp = 2.5.dp
+    val shareCardWireframeLineLong: Dp = 14.dp
+    val shareCardWireframeLineShort: Dp = 9.dp
+    val shareCardRatioSquareSize: Dp = 18.dp
+    val shareCardRatioPortraitWidth: Dp = 16.dp
+    val shareCardRatioPortraitHeight: Dp = 20.dp
+    val shareCardRatioStoryWidth: Dp = 12.dp
+    val shareCardRatioStoryHeight: Dp = 21.dp
+    val shareCardSwitchWidth: Dp = 38.dp
+    val shareCardSwitchHeight: Dp = 22.dp
+    val shareCardSwitchThumbSize: Dp = 16.dp
+    val shareCardSwitchThumbPadding: Dp = 3.dp
+    val shareCardSecondaryShareButtonSize: Dp = 54.dp
+    val shareCardCanonicalWidth: Dp = 340.dp
+    val shareCardOuterMatInset: Dp = 14.dp
+    val shareCardInnerSheetPadding: Dp = 20.dp
+    val shareCardArchCrownPadding: Dp = 30.dp
+    val shareCardCornerBracketLength: Dp = 10.dp
+    val shareCardCornerBracketInset: Dp = 7.dp
+    val shareCardBookSpineWidth: Dp = 2.dp
+    val shareCardDividerLineWidth: Dp = 24.dp
+    val shareCardDividerDiamondSize: Dp = 6.dp
+    val shareCardQuoteMarkSize: Dp = 28.dp
+    val shareCardStarRadius: Dp = 1.2.dp
+    val shareCardMinSafetyGap: Dp = 10.dp
+    val shareCardWireframeArchRadius: Dp = 10.dp
+    val shareCardArchInnerPadding: Dp = 24.dp
+    val shareCardArchClearance: Dp = 8.dp
+    val shareCardArchInnerHairlineInset: Dp = 4.dp
+    val shareCardFramedInnerPadding: Dp = 24.dp
+    val shareCardVerseGap: Dp = 4.dp
+    val shareCardSparkleArmLength: Dp = 2.4.dp
+    val shareCardSparkleStroke: Dp = 0.6.dp
+    val shareCardBokehRadius: Dp = 2.2.dp
+    val shareCardSwatchDotRadius: Dp = 1.4.dp
+    val shareCardUnitDp: Dp = 1.dp
 }
 
 object HandadeulRadii {
@@ -690,6 +750,185 @@ fun HandadeulTheme(
         )
     }
 }
+
+enum class ShareCardAtmosphere {
+    MORNING_SUNLIGHT,
+    DAWN_MIST,
+    PEACEFUL_FOREST,
+    SUNSET_GLOW,
+    QUIET_NIGHT,
+}
+
+/**
+ * 말씀 공유 카드 전용 감성 페이퍼 & 밤하늘 대기 팔레트 토큰 (Phase 5.4 v5, WCAG 2.1 검증)
+ */
+@Immutable
+data class HandadeulShareCardPaletteColors(
+    val canvasTop: Color,
+    val canvasMid: Color,
+    val canvasBottom: Color,
+    val ambientGlow: Color,
+    val secondaryGlow: Color,
+    val innerSheet: Color,
+    val primaryInk: Color,
+    val secondaryInk: Color,
+    val mutedInk: Color,
+    val accentInk: Color,
+    val hairline: Color,
+    val watermarkInk: Color,
+    val swatchBorder: Color,
+    val atmosphere: ShareCardAtmosphere,
+)
+
+object HandadeulShareCardPalettes {
+    val Morning = HandadeulShareCardPaletteColors(
+        canvasTop = Color(0xFFFFFBF2),
+        canvasMid = Color(0xFFF6E9D4),
+        canvasBottom = Color(0xFFE8D5B7),
+        ambientGlow = Color(0xFFFFFDF7).copy(alpha = 0.82f),
+        secondaryGlow = Color(0xFFF4D9AE).copy(alpha = 0.28f),
+        innerSheet = Color(0xFFFCF9F2).copy(alpha = 0.60f),
+        primaryInk = Color(0xFF221D18),
+        secondaryInk = Color(0xFF473E35),
+        mutedInk = Color(0xFF5A5044),
+        accentInk = Color(0xFF754E2A),
+        hairline = Color(0xFF754E2A).copy(alpha = 0.24f),
+        watermarkInk = Color(0xFF221D18).copy(alpha = 0.46f),
+        swatchBorder = Color(0xFFD5C4AA),
+        atmosphere = ShareCardAtmosphere.MORNING_SUNLIGHT,
+    )
+
+    val Dawn = HandadeulShareCardPaletteColors(
+        canvasTop = Color(0xFFF4F5FD),
+        canvasMid = Color(0xFFE4E6F8),
+        canvasBottom = Color(0xFFD1D5EE),
+        ambientGlow = Color(0xFFFFFFFF).copy(alpha = 0.78f),
+        secondaryGlow = Color(0xFFC5CBEF).copy(alpha = 0.34f),
+        innerSheet = Color(0xFFFAF9FF).copy(alpha = 0.62f),
+        primaryInk = Color(0xFF1C2159),
+        secondaryInk = Color(0xFF3B4070),
+        mutedInk = Color(0xFF4E5382),
+        accentInk = Color(0xFF3F46A8),
+        hairline = Color(0xFF3F46A8).copy(alpha = 0.24f),
+        watermarkInk = Color(0xFF1C2159).copy(alpha = 0.46f),
+        swatchBorder = Color(0xFFBDC2E2),
+        atmosphere = ShareCardAtmosphere.DAWN_MIST,
+    )
+
+    val Sage = HandadeulShareCardPaletteColors(
+        canvasTop = Color(0xFFF0F6EE),
+        canvasMid = Color(0xFFDCE8D8),
+        canvasBottom = Color(0xFFC7DAC2),
+        ambientGlow = Color(0xFFFDFEFB).copy(alpha = 0.76f),
+        secondaryGlow = Color(0xFFB8D1B3).copy(alpha = 0.30f),
+        innerSheet = Color(0xFFF7FAF5).copy(alpha = 0.60f),
+        primaryInk = Color(0xFF1B261C),
+        secondaryInk = Color(0xFF354436),
+        mutedInk = Color(0xFF465747),
+        accentInk = Color(0xFF3D593B),
+        hairline = Color(0xFF3D593B).copy(alpha = 0.24f),
+        watermarkInk = Color(0xFF1B261C).copy(alpha = 0.46f),
+        swatchBorder = Color(0xFFB2C5AE),
+        atmosphere = ShareCardAtmosphere.PEACEFUL_FOREST,
+    )
+
+    val Sunset = HandadeulShareCardPaletteColors(
+        canvasTop = Color(0xFFFDF3EA),
+        canvasMid = Color(0xFFF4DAC4),
+        canvasBottom = Color(0xFFE5C1AC),
+        ambientGlow = Color(0xFFFFF8F0).copy(alpha = 0.74f),
+        secondaryGlow = Color(0xFFE49D7A).copy(alpha = 0.26f),
+        innerSheet = Color(0xFFFDF8F3).copy(alpha = 0.60f),
+        primaryInk = Color(0xFF2A1E18),
+        secondaryInk = Color(0xFF4B362B),
+        mutedInk = Color(0xFF5E4438),
+        accentInk = Color(0xFF7E3F27),
+        hairline = Color(0xFF7E3F27).copy(alpha = 0.26f),
+        watermarkInk = Color(0xFF2A1E18).copy(alpha = 0.46f),
+        swatchBorder = Color(0xFFD4B09B),
+        atmosphere = ShareCardAtmosphere.SUNSET_GLOW,
+    )
+
+    val Night = HandadeulShareCardPaletteColors(
+        canvasTop = Color(0xFF131C2F),
+        canvasMid = Color(0xFF1C2A44),
+        canvasBottom = Color(0xFF283A58),
+        ambientGlow = Color(0xFFF5DFB0).copy(alpha = 0.13f),
+        secondaryGlow = Color(0xFF5570A3).copy(alpha = 0.16f),
+        innerSheet = Color(0xFF1C283E).copy(alpha = 0.60f),
+        primaryInk = Color(0xFFF6F2E8),
+        secondaryInk = Color(0xFFD4DAE4),
+        mutedInk = Color(0xFFB5C0D0),
+        accentInk = Color(0xFFE2C482),
+        hairline = Color(0xFFE2C482).copy(alpha = 0.30f),
+        watermarkInk = Color(0xFFF6F2E8).copy(alpha = 0.48f),
+        swatchBorder = Color(0xFF425270),
+        atmosphere = ShareCardAtmosphere.QUIET_NIGHT,
+    )
+}
+
+/**
+ * 말씀 공유 카드 전용 에디토리얼 타이포그래피 (어르신 가독성 + 카카오톡 채팅방 최적 비례)
+ */
+@Immutable
+data class HandadeulShareCardTypography(
+    val primaryVerse: TextStyle,
+    val secondaryVerse: TextStyle,
+    val citation: TextStyle,
+    val translationSub: TextStyle,
+    val watermark: TextStyle,
+    val quoteMark: TextStyle,
+)
+
+fun handadeulShareCardTypography(
+    uiFontFamily: FontFamily = FontFamily.SansSerif,
+    primaryScriptureFont: FontFamily = FontFamily.Serif,
+    secondaryScriptureFont: FontFamily = FontFamily.Serif,
+    isSans: Boolean = false,
+): HandadeulShareCardTypography = HandadeulShareCardTypography(
+    primaryVerse = TextStyle(
+        fontFamily = if (isSans) uiFontFamily else primaryScriptureFont,
+        fontWeight = if (isSans) FontWeight.Medium else FontWeight.Normal,
+        fontSize = 19.sp,
+        lineHeight = 30.sp,
+        letterSpacing = (-0.02).em,
+    ),
+    secondaryVerse = TextStyle(
+        fontFamily = if (isSans) uiFontFamily else secondaryScriptureFont,
+        fontWeight = FontWeight.Normal,
+        fontSize = 15.sp,
+        lineHeight = 23.5.sp,
+        letterSpacing = 0.em,
+    ),
+    citation = TextStyle(
+        fontFamily = uiFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 12.5.sp,
+        lineHeight = 17.sp,
+        letterSpacing = 0.04.em,
+    ),
+    translationSub = TextStyle(
+        fontFamily = uiFontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 11.sp,
+        lineHeight = 15.sp,
+        letterSpacing = 0.02.em,
+    ),
+    watermark = TextStyle(
+        fontFamily = uiFontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 10.sp,
+        lineHeight = 13.sp,
+        letterSpacing = 0.10.em,
+    ),
+    quoteMark = TextStyle(
+        fontFamily = primaryScriptureFont,
+        fontWeight = FontWeight.Normal,
+        fontSize = 26.sp,
+        lineHeight = 22.sp,
+        letterSpacing = 0.em,
+    ),
+)
 
 /**
  * 편의 접근자: HandadeulTheme.colors / HandadeulTheme.scriptureTypography
