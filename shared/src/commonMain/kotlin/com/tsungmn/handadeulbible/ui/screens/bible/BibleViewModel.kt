@@ -3,9 +3,13 @@ package com.tsungmn.handadeulbible.ui.screens.bible
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tsungmn.handadeulbible.core.i18n.QuickJumpParser
+import com.tsungmn.handadeulbible.core.network.NetworkConnectionType
+import com.tsungmn.handadeulbible.core.network.createPlatformPackFetcher
 import com.tsungmn.handadeulbible.domain.BibleCopyFormatSettings
 import com.tsungmn.handadeulbible.domain.BibleCopyFormatter
 import com.tsungmn.handadeulbible.domain.CopyVerseEntry
+import com.tsungmn.handadeulbible.domain.bible.BibleTranslationPackManager
+import com.tsungmn.handadeulbible.domain.bible.PackInstallPhase
 import com.tsungmn.handadeulbible.domain.loadCopyFormatSettings
 import com.tsungmn.handadeulbible.domain.model.BibleBookInfo
 import com.tsungmn.handadeulbible.domain.model.BibleWindowTab
@@ -22,6 +26,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlin.time.Clock
+
+enum class TranslationSlotSelection {
+    NONE,
+    PRIMARY,
+    SECONDARY,
+}
 
 class BibleViewModel(
     private val contentRepository: ContentRepository,
@@ -30,6 +41,10 @@ class BibleViewModel(
     initialChapter: Int = DEFAULT_CHAPTER,
     private val defaultPrimaryTranslationId: String = DEFAULT_PRIMARY_TRANSLATION_ID,
     private val defaultSecondaryTranslationId: String? = DEFAULT_SECONDARY_TRANSLATION_ID,
+    private val packManager: BibleTranslationPackManager = BibleTranslationPackManager(
+        contentRepository = contentRepository,
+        fetcher = createPlatformPackFetcher(),
+    ),
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<BibleUiState>(BibleUiState.Loading)
@@ -119,13 +134,16 @@ class BibleViewModel(
             _uiState.value = BibleUiState.Loading
             runCatching {
                 val allTranslations = contentRepository.getTranslations()
-                val primary = allTranslations.firstOrNull { it.id == currentPrimaryId }
+                val installedTranslations = allTranslations.filter { it.isInstalled }
+                val primary = installedTranslations.firstOrNull { it.id == currentPrimaryId }
+                    ?: installedTranslations.firstOrNull { it.id == DEFAULT_PRIMARY_TRANSLATION_ID }
+                    ?: installedTranslations.firstOrNull()
                     ?: allTranslations.firstOrNull()
                     ?: error("설치된 성경 역본이 없습니다.")
                 currentPrimaryId = primary.id
 
                 val secondary = currentSecondaryId?.let { id ->
-                    allTranslations.firstOrNull { it.id == id && it.id != primary.id }
+                    installedTranslations.firstOrNull { it.id == id && it.id != primary.id }
                 }
                 currentSecondaryId = secondary?.id
 
@@ -1336,10 +1354,13 @@ class BibleViewModel(
         window: BibleWindowTab,
         allTranslations: List<TranslationInfo>,
     ): BiblePaneContent {
-        val primary = allTranslations.firstOrNull { it.id == window.primaryTranslationId }
+        val installedTranslations = allTranslations.filter { it.isInstalled }
+        val primary = installedTranslations.firstOrNull { it.id == window.primaryTranslationId }
+            ?: installedTranslations.firstOrNull { it.id == DEFAULT_PRIMARY_TRANSLATION_ID }
+            ?: installedTranslations.firstOrNull()
             ?: allTranslations.first()
         val secondary = window.secondaryTranslationId?.let { id ->
-            allTranslations.firstOrNull { it.id == id && it.id != primary.id }
+            installedTranslations.firstOrNull { it.id == id && it.id != primary.id }
         }
         val localizedBooks = contentRepository.getLocalizedBooks(primary.languageCode)
         val book = localizedBooks.firstOrNull { it.bookId == window.bookId } ?: localizedBooks.first()
@@ -1591,6 +1612,143 @@ class BibleViewModel(
         updateContent { it.copy(snackbarMessage = null, snackbarActionLabel = null) }
     }
 
+    fun currentNetworkType(): NetworkConnectionType = packManager.currentNetworkType()
+
+    fun clearPackStatus() {
+        updateContent { it.copy(packStatusMessage = null, packStatusIsError = false) }
+    }
+
+    fun downloadTranslationPack(
+        translationId: String,
+        autoSelectSlot: TranslationSlotSelection = TranslationSlotSelection.NONE,
+        forActiveSplitPane: Boolean = false,
+        onCompleted: () -> Unit = {},
+    ) {
+        val current = (_uiState.value as? BibleUiState.Success)?.content ?: return
+        if (current.downloadingTranslationId != null) return
+        val targetName = current.availableTranslations.firstOrNull { it.id == translationId }?.name ?: translationId
+
+        updateContent {
+            it.copy(
+                downloadingTranslationId = translationId,
+                downloadPhaseLabel = "다운로드 중...",
+                packStatusMessage = null,
+                packStatusIsError = false,
+            )
+        }
+
+        viewModelScope.launch {
+            val result = packManager.downloadAndInstall(
+                translationId = translationId,
+                nowEpochMs = Clock.System.now().toEpochMilliseconds(),
+                onPhaseChanged = { phase ->
+                    val label = when (phase) {
+                        PackInstallPhase.Downloading -> "다운로드 중..."
+                        PackInstallPhase.Parsing -> "성경 본문 정리 중..."
+                        PackInstallPhase.Saving -> "오프라인 DB에 저장 중..."
+                    }
+                    updateContent { it.copy(downloadPhaseLabel = label) }
+                },
+            )
+            result.onSuccess {
+                val refreshedTranslations = contentRepository.getTranslations()
+                updateContent {
+                    it.copy(
+                        availableTranslations = refreshedTranslations,
+                        downloadingTranslationId = null,
+                        downloadPhaseLabel = null,
+                        packStatusIsError = false,
+                        packStatusMessage = "$targetName 역본을 설치했어요. 이제 오프라인에서도 읽을 수 있어요.",
+                    )
+                }
+                when (autoSelectSlot) {
+                    TranslationSlotSelection.PRIMARY -> selectPrimaryTranslation(translationId, forActiveSplitPane)
+                    TranslationSlotSelection.SECONDARY -> selectSecondaryTranslation(translationId, forActiveSplitPane)
+                    TranslationSlotSelection.NONE -> Unit
+                }
+                onCompleted()
+            }.onFailure { err ->
+                updateContent {
+                    it.copy(
+                        downloadingTranslationId = null,
+                        downloadPhaseLabel = null,
+                        packStatusIsError = true,
+                        packStatusMessage = err.message?.takeIf { msg -> msg.isNotBlank() }
+                            ?: "역본을 다운로드하지 못했어요. Wi-Fi 연결 상태를 확인하고 다시 시도해 주세요.",
+                    )
+                }
+            }
+        }
+    }
+
+    fun uninstallTranslationPack(
+        translationId: String,
+        onCompleted: () -> Unit = {},
+    ) {
+        val current = (_uiState.value as? BibleUiState.Success)?.content ?: return
+        val target = current.availableTranslations.firstOrNull { it.id == translationId } ?: return
+        if (target.isBundled) return
+        val installedCount = current.availableTranslations.count { it.isInstalled }
+        if (installedCount <= 1) return
+
+        viewModelScope.launch {
+            packManager.uninstall(translationId)
+                .onSuccess {
+                    val refreshed = contentRepository.getTranslations()
+                    val fallbackPrimaryId = refreshed.firstOrNull { it.isInstalled && it.id == DEFAULT_PRIMARY_TRANSLATION_ID }?.id
+                        ?: refreshed.firstOrNull { it.isInstalled }?.id
+                        ?: currentPrimaryId
+
+                    if (currentPrimaryId == translationId) {
+                        currentPrimaryId = fallbackPrimaryId
+                    }
+                    if (currentSecondaryId == translationId || currentSecondaryId == currentPrimaryId) {
+                        currentSecondaryId = null
+                    }
+
+                    // Sanitize any split/other window references to the removed pack
+                    cachedWindows = cachedWindows.map { win ->
+                        val nextPrimary = if (win.primaryTranslationId == translationId) fallbackPrimaryId else win.primaryTranslationId
+                        val nextSecondary = if (win.secondaryTranslationId == translationId || win.secondaryTranslationId == nextPrimary) {
+                            null
+                        } else {
+                            win.secondaryTranslationId
+                        }
+                        if (nextPrimary != win.primaryTranslationId || nextSecondary != win.secondaryTranslationId) {
+                            val updated = win.copy(
+                                primaryTranslationId = nextPrimary,
+                                secondaryTranslationId = nextSecondary,
+                                updatedAt = nextTimestamp(),
+                            )
+                            userRepository.saveBibleWindow(updated)
+                            updated
+                        } else {
+                            win
+                        }
+                    }
+
+                    updateContent {
+                        it.copy(
+                            availableTranslations = refreshed,
+                            packStatusIsError = false,
+                            packStatusMessage = "${target.name} 역본을 삭제했어요. 메모와 북마크는 그대로 유지됩니다.",
+                        )
+                    }
+                    openPassage(currentBookId, currentChapter)
+                    onCompleted()
+                }
+                .onFailure { err ->
+                    updateContent {
+                        it.copy(
+                            packStatusIsError = true,
+                            packStatusMessage = err.message?.takeIf { msg -> msg.isNotBlank() }
+                                ?: "역본을 삭제하지 못했어요.",
+                        )
+                    }
+                }
+        }
+    }
+
     private fun updateContent(transform: (BibleContentState) -> BibleContentState) {
         val current = _uiState.value as? BibleUiState.Success ?: return
         _uiState.value = BibleUiState.Success(transform(current.content))
@@ -1617,8 +1775,8 @@ class BibleViewModel(
         const val DEFAULT_WINDOW_ID = "win_default"
         const val DEFAULT_BOOK_ID = 1
         const val DEFAULT_CHAPTER = 1
-        const val DEFAULT_PRIMARY_TRANSLATION_ID = "ko_krv"
-        const val DEFAULT_SECONDARY_TRANSLATION_ID = "mn_mbs"
+        const val DEFAULT_PRIMARY_TRANSLATION_ID = "ko_krv_old"
+        val DEFAULT_SECONDARY_TRANSLATION_ID: String? = null
         const val MAX_WINDOWS = 6
         private const val MIN_FONT_SCALE = 0.85f
         private const val MAX_FONT_SCALE = 1.50f

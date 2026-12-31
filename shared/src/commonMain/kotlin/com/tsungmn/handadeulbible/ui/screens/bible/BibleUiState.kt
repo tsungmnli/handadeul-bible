@@ -125,6 +125,10 @@ data class BibleContentState(
     val splitSwapCount: Int = 0,
     val memoEditorSession: MemoEditorSession? = null,
     val copyFormatSettings: BibleCopyFormatSettings = BibleCopyFormatSettings(),
+    val downloadingTranslationId: String? = null,
+    val downloadPhaseLabel: String? = null,
+    val packStatusMessage: String? = null,
+    val packStatusIsError: Boolean = false,
 )
 
 @Immutable

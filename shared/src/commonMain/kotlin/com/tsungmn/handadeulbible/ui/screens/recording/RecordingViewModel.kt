@@ -638,11 +638,18 @@ class RecordingViewModel(
             }
             val bookName = cachedBooks.firstOrNull { it.bookId == passage.bookId }?.fullName ?: "성경"
             val endChapter = (passage.chapterEnd ?: passage.chapter).coerceAtLeast(passage.chapter)
+            val installedTranslations = contentRepository.getTranslations().filter { it.isInstalled }
+            val previewPrimaryId = installedTranslations.firstOrNull { it.languageCode == "ko" }?.id
+                ?: installedTranslations.firstOrNull()?.id
+                ?: "ko_krv_old"
+            val previewSecondaryId = installedTranslations.firstOrNull {
+                it.id != previewPrimaryId && it.languageCode != "ko"
+            }?.id
             val collected = buildList {
                 for (ch in passage.chapter..endChapter) {
                     val chapterVerses = contentRepository.getParallelChapter(
-                        primaryTranslationId = "ko_krv",
-                        secondaryTranslationId = "mn_mbs",
+                        primaryTranslationId = previewPrimaryId,
+                        secondaryTranslationId = previewSecondaryId,
                         bookId = passage.bookId,
                         chapter = ch,
                     )

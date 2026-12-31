@@ -2,6 +2,7 @@ package com.tsungmn.handadeulbible.domain.repository
 
 import com.tsungmn.handadeulbible.domain.model.AppendixEntry
 import com.tsungmn.handadeulbible.domain.model.BibleBookInfo
+import com.tsungmn.handadeulbible.domain.model.BibleVerseInsert
 import com.tsungmn.handadeulbible.domain.model.BookIntroduction
 import com.tsungmn.handadeulbible.domain.model.DailyVerse
 import com.tsungmn.handadeulbible.domain.model.DictionaryEntryDetail
@@ -68,6 +69,15 @@ interface ContentRepository {
     suspend fun getHymns(languageCode: String = "ko"): List<HymnItem>
     suspend fun getHymnById(id: String): HymnItem?
     suspend fun importHymnPack(hymns: List<HymnItem>)
+
+    suspend fun installTranslationPack(
+        translationId: String,
+        verses: List<BibleVerseInsert>,
+        downloadedAtEpochMs: Long,
+    )
+
+    suspend fun uninstallTranslationPack(translationId: String)
+    suspend fun getVerseCount(translationId: String): Int
 }
 
 /**

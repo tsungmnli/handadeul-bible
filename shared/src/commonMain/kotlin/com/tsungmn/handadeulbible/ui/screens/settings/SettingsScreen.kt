@@ -48,6 +48,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import com.tsungmn.handadeulbible.core.network.NetworkConnectionType
 import com.tsungmn.handadeulbible.core.platform.PlatformBackHandler
 import com.tsungmn.handadeulbible.domain.BibleCopyFormatSettings
 import com.tsungmn.handadeulbible.domain.BibleCopyFormatter
@@ -58,6 +59,8 @@ import com.tsungmn.handadeulbible.domain.model.TranslationInfo
 import com.tsungmn.handadeulbible.domain.sync.CloudSyncProvider
 import com.tsungmn.handadeulbible.domain.sync.CloudSyncUiState
 import com.tsungmn.handadeulbible.ui.components.AdaptiveContentContainer
+import com.tsungmn.handadeulbible.ui.components.BibleTranslationOptionButton
+import com.tsungmn.handadeulbible.ui.components.BibleTranslationOrder
 import com.tsungmn.handadeulbible.ui.components.ClipChip
 import com.tsungmn.handadeulbible.ui.components.HandadeulBottomSheet
 import com.tsungmn.handadeulbible.ui.components.HandadeulButton
@@ -77,7 +80,14 @@ import com.tsungmn.handadeulbible.ui.theme.HandadeulSizes
 import com.tsungmn.handadeulbible.ui.theme.HandadeulSpacing
 import com.tsungmn.handadeulbible.ui.theme.HandadeulTheme
 import handadeul_bible.shared.generated.resources.Res
+import handadeul_bible.shared.generated.resources.ic_close
 import handadeul_bible.shared.generated.resources.ic_delete_forever
+import handadeul_bible.shared.generated.resources.ic_download
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.size
+import org.jetbrains.compose.resources.painterResource
+import kotlin.math.roundToInt
 
 /**
  * 한다들성경 환경설정 화면 (Phase 2.5)
@@ -113,6 +123,14 @@ fun SettingsScreen(
     onSignOutCloudSync: () -> Unit = {},
     onTriggerCloudSync: () -> Unit = {},
     onToggleAutoCloudSync: (Boolean) -> Unit = {},
+    downloadingTranslationId: String? = null,
+    downloadPhaseLabel: String? = null,
+    packStatusMessage: String? = null,
+    packStatusIsError: Boolean = false,
+    currentNetworkType: () -> NetworkConnectionType = { NetworkConnectionType.WIFI },
+    onDownloadTranslation: (String) -> Unit = {},
+    onDeleteTranslation: (String) -> Unit = {},
+    onClearPackStatus: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -121,12 +139,16 @@ fun SettingsScreen(
     var rawJsonDraft by remember { mutableStateOf("") }
     var pendingRestoreFile by remember { mutableStateOf<String?>(null) }
     var pendingRestoreRawJson by remember { mutableStateOf<String?>(null) }
+    var pendingDownloadPack by remember { mutableStateOf<TranslationInfo?>(null) }
+    var pendingDeletePack by remember { mutableStateOf<TranslationInfo?>(null) }
     var isCloudConnectExpanded by remember { mutableStateOf(false) }
     var selectedProvider by remember { mutableStateOf(CloudSyncProvider.GOOGLE) }
     var syncEmailDraft by remember { mutableStateOf("") }
 
     PlatformBackHandler(enabled = true) {
         when {
+            pendingDownloadPack != null -> pendingDownloadPack = null
+            pendingDeletePack != null -> pendingDeletePack = null
             pendingRestoreFile != null || pendingRestoreRawJson != null -> {
                 pendingRestoreFile = null
                 pendingRestoreRawJson = null
@@ -415,67 +437,115 @@ fun SettingsScreen(
                 }
 
                 Text(
-                    text = "설치된 역본 언어팩",
+                    text = "오프라인 역본 관리",
                     style = MaterialTheme.typography.labelLarge,
                     color = colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = HandadeulSpacing.xs),
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs)) {
-                    availableLanguages.forEach { lang ->
-                        val items = availableTranslations.filter { it.languageCode == lang.code }
-                        if (items.isNotEmpty()) {
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(HandadeulRadii.md),
-                                color = colorScheme.surface,
-                                border = BorderStroke(HandadeulBorders.defaultWidth, colorScheme.outlineVariant),
-                                tonalElevation = HandadeulElevation.flat,
-                                shadowElevation = HandadeulElevation.flat,
+                AnimatedVisibility(visible = !packStatusMessage.isNullOrBlank()) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(HandadeulRadii.md),
+                        color = if (packStatusIsError) colorScheme.errorContainer else colorScheme.primaryContainer,
+                        tonalElevation = HandadeulElevation.flat,
+                        shadowElevation = HandadeulElevation.flat,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    start = HandadeulSpacing.md,
+                                    end = HandadeulSpacing.xs,
+                                    top = HandadeulSpacing.xs,
+                                    bottom = HandadeulSpacing.xs,
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+                        ) {
+                            Text(
+                                text = packStatusMessage.orEmpty(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (packStatusIsError) {
+                                    colorScheme.onErrorContainer
+                                } else {
+                                    colorScheme.onPrimaryContainer
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                            IconButton(
+                                onClick = onClearPackStatus,
+                                modifier = Modifier.size(HandadeulSizes.minTouchTarget),
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(HandadeulSpacing.md),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xxs),
-                                    ) {
-                                        Text(
-                                            text = lang.nativeName,
-                                            style = MaterialTheme.typography.bodyLarge.copy(
-                                                fontWeight = FontWeight.Medium,
-                                            ),
-                                            color = colorScheme.onSurface,
-                                        )
-                                        Text(
-                                            text = items.joinToString(" · ") { it.name },
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = extendedColors.textMuted,
-                                        )
+                                Icon(
+                                    painter = painterResource(Res.drawable.ic_close),
+                                    contentDescription = "알림 닫기",
+                                    modifier = Modifier.size(HandadeulSizes.iconInline),
+                                    tint = if (packStatusIsError) {
+                                        colorScheme.onErrorContainer
+                                    } else {
+                                        colorScheme.onPrimaryContainer
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+                val visiblePacks = remember(availableTranslations) {
+                    availableTranslations.filter { it.isInstalled || it.isDownloadable }
+                }
+                val installedCount = remember(visiblePacks) {
+                    visiblePacks.count { it.isInstalled }
+                }
+                val hasUpcomingLicensed = remember(availableTranslations) {
+                    availableTranslations.any { !it.isInstalled && !it.isDownloadable }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm)) {
+                    availableLanguages.forEach { lang ->
+                        val items = visiblePacks
+                            .filter { it.languageCode == lang.code }
+                            .sortedWith(compareBy({ if (it.isInstalled) 0 else 1 }, { it.name }))
+                        if (items.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs)) {
+                                Text(
+                                    text = lang.nativeName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = extendedColors.textMuted,
+                                )
+                                items.forEach { tr ->
+                                    val isThisDownloading = tr.id == downloadingTranslationId
+                                    val statusLabel = when {
+                                        isThisDownloading -> downloadPhaseLabel ?: "다운로드 중..."
+                                        tr.isBundled -> "기본 설치 · 오프라인 사용 가능"
+                                        tr.isInstalled -> "다운로드됨 · 오프라인 사용 가능"
+                                        else -> "다운로드 필요 · 약 ${formatPackSizeMb(tr.estimatedSizeMb)}MB"
                                     }
-                                    Surface(
-                                        shape = HandadeulRadii.Chip,
-                                        color = colorScheme.primaryContainer,
-                                        tonalElevation = HandadeulElevation.flat,
-                                        shadowElevation = HandadeulElevation.flat,
-                                        modifier = Modifier.padding(start = HandadeulSpacing.sm),
-                                    ) {
-                                        Text(
-                                            text = "${items.size}종",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = colorScheme.onPrimaryContainer,
-                                            modifier = Modifier.padding(
-                                                horizontal = HandadeulSpacing.sm,
-                                                vertical = HandadeulSpacing.xxs,
-                                            ),
-                                        )
-                                    }
+                                    val canDelete = tr.isInstalled && !tr.isBundled && installedCount > 1 && downloadingTranslationId == null
+                                    BibleTranslationOptionButton(
+                                        name = tr.name,
+                                        languageLabel = statusLabel,
+                                        order = BibleTranslationOrder.None,
+                                        isDownloadAction = !tr.isInstalled && tr.isDownloadable,
+                                        isDownloading = isThisDownloading,
+                                        onDeleteClick = if (canDelete) {
+                                            { pendingDeletePack = tr }
+                                        } else null,
+                                        onClick = {
+                                            if (!tr.isInstalled && tr.isDownloadable && downloadingTranslationId == null) {
+                                                pendingDownloadPack = tr
+                                            }
+                                        },
+                                    )
                                 }
                             }
                         }
+                    }
+                    if (hasUpcomingLicensed) {
+                        Text(
+                            text = "개역개정 · 새번역 · 몽골어(MBS) 등 저작권 역본은 라이선스 승인 후 추가 다운로드로 제공될 예정이에요.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = extendedColors.textMuted,
+                            modifier = Modifier.padding(top = HandadeulSpacing.xxs),
+                        )
                     }
                 }
             }
@@ -917,6 +987,106 @@ fun SettingsScreen(
             )
         }
     }
+
+    pendingDownloadPack?.let { target ->
+        val networkType = remember(target.id) { currentNetworkType() }
+        val networkMessage = when (networkType) {
+            NetworkConnectionType.WIFI -> "Wi-Fi에 연결되어 있어요. 안심하고 다운로드할 수 있어요."
+            NetworkConnectionType.CELLULAR -> "모바일 데이터(LTE/5G)에 연결되어 있어요. Wi-Fi 환경에서 다운로드를 권장합니다."
+            NetworkConnectionType.OFFLINE -> "인터넷에 연결되어 있지 않아요. Wi-Fi 연결 후 다시 시도해 주세요."
+            NetworkConnectionType.UNKNOWN -> "Wi-Fi 환경에서 다운로드를 권장합니다."
+        }
+        val isWarning = networkType == NetworkConnectionType.CELLULAR || networkType == NetworkConnectionType.OFFLINE
+        HandadeulBottomSheet(
+            onDismissRequest = { pendingDownloadPack = null },
+            isFormSheet = true,
+            iconRes = Res.drawable.ic_download,
+            iconTint = colorScheme.primary,
+            title = "역본 다운로드",
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
+            ) {
+                Text(
+                    text = target.name,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = colorScheme.onSurface,
+                )
+                Text(
+                    text = "약 ${formatPackSizeMb(target.estimatedSizeMb)}MB · 한 번 다운로드하면 인터넷 없이 오프라인에서 계속 읽을 수 있어요.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = extendedColors.textMuted,
+                )
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(HandadeulRadii.md),
+                    color = if (isWarning) colorScheme.errorContainer else colorScheme.primaryContainer,
+                    tonalElevation = HandadeulElevation.flat,
+                    shadowElevation = HandadeulElevation.flat,
+                ) {
+                    Text(
+                        text = networkMessage,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (isWarning) colorScheme.onErrorContainer else colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(HandadeulSpacing.md),
+                    )
+                }
+                HandadeulSheetActionRow(
+                    cancelText = "취소",
+                    confirmText = "다운로드",
+                    onCancel = { pendingDownloadPack = null },
+                    confirmEnabled = networkType != NetworkConnectionType.OFFLINE && downloadingTranslationId == null,
+                    onConfirm = {
+                        pendingDownloadPack = null
+                        onDownloadTranslation(target.id)
+                    },
+                )
+            }
+        }
+    }
+
+    pendingDeletePack?.let { target ->
+        HandadeulBottomSheet(
+            onDismissRequest = { pendingDeletePack = null },
+            isFormSheet = true,
+            iconRes = Res.drawable.ic_delete_forever,
+            iconTint = colorScheme.error,
+            title = "역본 삭제",
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
+            ) {
+                Text(
+                    text = "${target.name} 역본을 기기에서 삭제할까요?",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = colorScheme.onSurface,
+                )
+                Text(
+                    text = "저장 공간만 확보되며, 작성한 메모·북마크·하이라이트는 그대로 유지됩니다. 언제든 다시 다운로드할 수 있어요.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = extendedColors.textMuted,
+                )
+                HandadeulSheetActionRow(
+                    cancelText = "취소",
+                    confirmText = "삭제",
+                    isDestructive = true,
+                    onCancel = { pendingDeletePack = null },
+                    onConfirm = {
+                        pendingDeletePack = null
+                        onDeleteTranslation(target.id)
+                    },
+                )
+            }
+        }
+    }
+}
+
+private fun formatPackSizeMb(sizeMb: Float?): String {
+    if (sizeMb == null) return "4.0"
+    val tenths = (sizeMb * 10f).roundToInt()
+    return "${tenths / 10}.${tenths % 10}"
 }
 
 @Composable
@@ -994,11 +1164,12 @@ private fun sampleLanguages() = listOf(
 )
 
 private fun sampleTranslations() = listOf(
-    TranslationInfo("ko_krv", "ko", "개역개정", "개역", true, 1),
-    TranslationInfo("ko_rnksv", "ko", "새번역", "새번", true, 1),
-    TranslationInfo("en_web", "en", "World English Bible", "WEB", true, 1),
-    TranslationInfo("ja_kougo", "ja", "口語訳", "口語", true, 1),
-    TranslationInfo("zh_cuv_t", "zh-Hant", "和合本 (繁體)", "和繁", true, 1),
-    TranslationInfo("zh_cuv_s", "zh-Hans", "和合本 (简体)", "CUV", true, 1),
-    TranslationInfo("mn_mbs", "mn", "Ариун Библи (MBS)", "MBS", true, 1),
+    TranslationInfo("ko_krv_old", "ko", "개역한글", "한글", isBundled = true, packVersion = 1),
+    TranslationInfo("ko_krv", "ko", "개역개정", "개역", isBundled = false, packVersion = 1),
+    TranslationInfo("en_web", "en", "World English Bible", "WEB", isBundled = false, packVersion = 1, downloadedAt = 1L, isDownloadable = true, estimatedSizeMb = 4.4f),
+    TranslationInfo("en_kjv", "en", "King James Version", "KJV", isBundled = false, packVersion = 1, isDownloadable = true, estimatedSizeMb = 4.8f),
+    TranslationInfo("ja_kougo", "ja", "口語訳", "口語", isBundled = false, packVersion = 1, isDownloadable = true, estimatedSizeMb = 5.2f),
+    TranslationInfo("zh_cuv_t", "zh-Hant", "和合本 (繁體)", "和繁", isBundled = false, packVersion = 1, isDownloadable = true, estimatedSizeMb = 3.6f),
+    TranslationInfo("zh_cuv_s", "zh-Hans", "和合本 (简体)", "CUV", isBundled = false, packVersion = 1, isDownloadable = true, estimatedSizeMb = 3.4f),
+    TranslationInfo("mn_mbs", "mn", "Ариун Библи (MBS)", "MBS", isBundled = false, packVersion = 1),
 )

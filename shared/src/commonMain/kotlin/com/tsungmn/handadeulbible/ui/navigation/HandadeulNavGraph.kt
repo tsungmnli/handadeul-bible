@@ -104,6 +104,7 @@ import com.tsungmn.handadeulbible.ui.screens.bible.BibleTranslationScreen
 import com.tsungmn.handadeulbible.ui.screens.bible.BibleUiState
 import com.tsungmn.handadeulbible.ui.screens.bible.BibleViewModel
 import com.tsungmn.handadeulbible.ui.screens.bible.SplitPaneTarget
+import com.tsungmn.handadeulbible.ui.screens.bible.TranslationSlotSelection
 import com.tsungmn.handadeulbible.ui.screens.home.HomeScreen
 import com.tsungmn.handadeulbible.ui.screens.home.HomeViewModel
 import com.tsungmn.handadeulbible.ui.screens.hymn.HymnFavoritesScreen
@@ -1114,6 +1115,38 @@ fun HandadeulAppShell(
                             onSwapTranslations = {
                                 bibleViewModel.swapTranslations(forActiveSplitPane = true)
                             },
+                            downloadingTranslationId = success.downloadingTranslationId,
+                            downloadPhaseLabel = success.downloadPhaseLabel,
+                            packStatusMessage = success.packStatusMessage,
+                            packStatusIsError = success.packStatusIsError,
+                            currentNetworkType = bibleViewModel::currentNetworkType,
+                            onDownloadTranslation = { id, forPrimary ->
+                                bibleViewModel.downloadTranslationPack(
+                                    translationId = id,
+                                    autoSelectSlot = if (forPrimary) {
+                                        TranslationSlotSelection.PRIMARY
+                                    } else {
+                                        TranslationSlotSelection.SECONDARY
+                                    },
+                                    forActiveSplitPane = true,
+                                    onCompleted = {
+                                        coroutineScope.launch {
+                                            availableTranslations = repositories.content.getTranslations()
+                                        }
+                                    },
+                                )
+                            },
+                            onDeleteTranslation = { id ->
+                                bibleViewModel.uninstallTranslationPack(
+                                    translationId = id,
+                                    onCompleted = {
+                                        coroutineScope.launch {
+                                            availableTranslations = repositories.content.getTranslations()
+                                        }
+                                    },
+                                )
+                            },
+                            onClearPackStatus = bibleViewModel::clearPackStatus,
                             onNavigateBack = { navController.popBackStack() },
                         )
                     } else {
@@ -1446,6 +1479,8 @@ fun HandadeulAppShell(
                         }
                     }
 
+                    val bibleUiStateForSettings by bibleViewModel.uiState.collectAsStateWithLifecycle()
+                    val bibleContentForSettings = (bibleUiStateForSettings as? BibleUiState.Success)?.content
                     SettingsScreen(
                         currentThemeMode = appState.themeMode,
                         isWorshipMode = appState.isWorshipMode,
@@ -1453,7 +1488,34 @@ fun HandadeulAppShell(
                         uiLanguageCode = appState.uiLanguageCode,
                         copyFormatSettings = copyFormatSettings,
                         availableLanguages = availableLanguages,
-                        availableTranslations = availableTranslations,
+                        availableTranslations = bibleContentForSettings?.availableTranslations ?: availableTranslations,
+                        downloadingTranslationId = bibleContentForSettings?.downloadingTranslationId,
+                        downloadPhaseLabel = bibleContentForSettings?.downloadPhaseLabel,
+                        packStatusMessage = bibleContentForSettings?.packStatusMessage,
+                        packStatusIsError = bibleContentForSettings?.packStatusIsError ?: false,
+                        currentNetworkType = bibleViewModel::currentNetworkType,
+                        onDownloadTranslation = { id ->
+                            bibleViewModel.downloadTranslationPack(
+                                translationId = id,
+                                autoSelectSlot = TranslationSlotSelection.NONE,
+                                onCompleted = {
+                                    coroutineScope.launch {
+                                        availableTranslations = repositories.content.getTranslations()
+                                    }
+                                },
+                            )
+                        },
+                        onDeleteTranslation = { id ->
+                            bibleViewModel.uninstallTranslationPack(
+                                translationId = id,
+                                onCompleted = {
+                                    coroutineScope.launch {
+                                        availableTranslations = repositories.content.getTranslations()
+                                    }
+                                },
+                            )
+                        },
+                        onClearPackStatus = bibleViewModel::clearPackStatus,
                         onSelectThemeMode = { mode ->
                             appState = appState.copy(themeMode = mode)
                             persistPreference(UserPreferenceKeys.THEME_MODE, mode.name)

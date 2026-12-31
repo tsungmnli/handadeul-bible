@@ -3,6 +3,7 @@ package com.tsungmn.handadeulbible.data.repository
 import com.tsungmn.handadeulbible.domain.backup.HandadeulBackupSnapshot
 import com.tsungmn.handadeulbible.domain.model.AppendixEntry
 import com.tsungmn.handadeulbible.domain.model.BibleBookInfo
+import com.tsungmn.handadeulbible.domain.model.BibleVerseInsert
 import com.tsungmn.handadeulbible.domain.model.BibleWindowTab
 import com.tsungmn.handadeulbible.domain.model.ChapterSermonLink
 import com.tsungmn.handadeulbible.domain.model.SermonDetailData
@@ -232,6 +233,23 @@ class PreviewContentRepository : ContentRepository {
             if (idx >= 0) previewHymns[idx] = incoming else previewHymns.add(incoming)
         }
     }
+
+    private val previewInstalledVerses = mutableMapOf<String, Int>()
+
+    override suspend fun installTranslationPack(
+        translationId: String,
+        verses: List<BibleVerseInsert>,
+        downloadedAtEpochMs: Long,
+    ) {
+        previewInstalledVerses[translationId] = verses.size
+    }
+
+    override suspend fun uninstallTranslationPack(translationId: String) {
+        previewInstalledVerses.remove(translationId)
+    }
+
+    override suspend fun getVerseCount(translationId: String): Int =
+        previewInstalledVerses[translationId] ?: 0
 }
 
 class PreviewUserRepository : UserRepository {

@@ -20,6 +20,20 @@ data class TranslationInfo(
     val abbreviation: String,
     val isBundled: Boolean,
     val packVersion: Int,
+    val downloadedAt: Long? = null,
+    val isDownloadable: Boolean = false,
+    val estimatedSizeMb: Float? = null,
+) {
+    val isInstalled: Boolean
+        get() = isBundled || downloadedAt != null
+}
+
+@Immutable
+data class BibleVerseInsert(
+    val bookId: Int,
+    val chapter: Int,
+    val verse: Int,
+    val text: String,
 )
 
 @Immutable

@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -37,6 +39,8 @@ import com.tsungmn.handadeulbible.ui.theme.HandadeulSpacing
 import com.tsungmn.handadeulbible.ui.theme.HandadeulTheme
 import handadeul_bible.shared.generated.resources.Res
 import handadeul_bible.shared.generated.resources.ic_check
+import handadeul_bible.shared.generated.resources.ic_delete_forever
+import handadeul_bible.shared.generated.resources.ic_download
 import handadeul_bible.shared.generated.resources.ic_radio_button_checked
 import handadeul_bible.shared.generated.resources.ic_radio_button_unchecked
 import org.jetbrains.compose.resources.painterResource
@@ -292,6 +296,9 @@ fun BibleTranslationOptionButton(
     modifier: Modifier = Modifier,
     languageLabel: String? = null,
     enabled: Boolean = true,
+    isDownloadAction: Boolean = false,
+    isDownloading: Boolean = false,
+    onDeleteClick: (() -> Unit)? = null,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val extendedColors = HandadeulTheme.colors
@@ -306,7 +313,7 @@ fun BibleTranslationOptionButton(
 
     Surface(
         onClick = onClick,
-        enabled = enabled,
+        enabled = enabled && !isDownloading,
         shape = RoundedCornerShape(HandadeulRadii.md),
         color = containerColor,
         contentColor = colorScheme.onSurface,
@@ -322,8 +329,10 @@ fun BibleTranslationOptionButton(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    horizontal = HandadeulSpacing.md,
-                    vertical = HandadeulSpacing.sm,
+                    start = HandadeulSpacing.md,
+                    end = if (onDeleteClick != null) HandadeulSpacing.xs else HandadeulSpacing.md,
+                    top = HandadeulSpacing.sm,
+                    bottom = HandadeulSpacing.sm,
                 ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
@@ -345,27 +354,55 @@ fun BibleTranslationOptionButton(
                     Text(
                         text = languageLabel,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = extendedColors.textMuted,
+                        color = if (isDownloading) colorScheme.primary else extendedColors.textMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
 
-            if (isSelected) {
-                val badgeNumber = if (order == BibleTranslationOrder.Primary) "1" else "2"
-                Box(
-                    modifier = Modifier
-                        .size(HandadeulSizes.selectionBadgeSize)
-                        .clip(CircleShape)
-                        .background(colorScheme.primary),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = badgeNumber,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colorScheme.onPrimary,
-                    )
+            if (isDownloading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(HandadeulSizes.iconInline),
+                    strokeWidth = HandadeulBorders.selectedWidth,
+                    color = colorScheme.primary,
+                )
+            } else if (isDownloadAction) {
+                Icon(
+                    painter = painterResource(Res.drawable.ic_download),
+                    contentDescription = "$name 다운로드",
+                    modifier = Modifier.size(HandadeulSizes.iconDefault),
+                    tint = colorScheme.primary,
+                )
+            } else {
+                if (isSelected) {
+                    val badgeNumber = if (order == BibleTranslationOrder.Primary) "1" else "2"
+                    Box(
+                        modifier = Modifier
+                            .size(HandadeulSizes.selectionBadgeSize)
+                            .clip(CircleShape)
+                            .background(colorScheme.primary),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = badgeNumber,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colorScheme.onPrimary,
+                        )
+                    }
+                }
+                if (onDeleteClick != null) {
+                    IconButton(
+                        onClick = onDeleteClick,
+                        modifier = Modifier.size(HandadeulSizes.minTouchTarget),
+                    ) {
+                        Icon(
+                            painter = painterResource(Res.drawable.ic_delete_forever),
+                            contentDescription = "$name 삭제",
+                            modifier = Modifier.size(HandadeulSizes.iconInline),
+                            tint = extendedColors.textMuted,
+                        )
+                    }
                 }
             }
         }

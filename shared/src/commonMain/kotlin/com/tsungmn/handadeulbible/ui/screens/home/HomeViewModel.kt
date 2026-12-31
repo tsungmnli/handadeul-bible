@@ -28,12 +28,25 @@ class HomeViewModel(
         viewModelScope.launch {
             _uiState.value = HomeUiState.Loading
             runCatching {
-                val dailyVerse = contentRepository.getVerse(
+                val requestedVerse = contentRepository.getVerse(
                     translationId = translationId,
                     bookId = DAILY_VERSE_BOOK_ID,
                     chapter = DAILY_VERSE_CHAPTER,
                     verse = DAILY_VERSE_NUMBER,
-                ) ?: fallbackDailyVerse(translationId)
+                )
+                val dailyVerse = requestedVerse ?: run {
+                    val fallbackTranslationId = contentRepository.getTranslations()
+                        .firstOrNull { it.isInstalled && it.id != translationId }
+                        ?.id
+                    fallbackTranslationId?.let { id ->
+                        contentRepository.getVerse(
+                            translationId = id,
+                            bookId = DAILY_VERSE_BOOK_ID,
+                            chapter = DAILY_VERSE_CHAPTER,
+                            verse = DAILY_VERSE_NUMBER,
+                        )
+                    }
+                } ?: fallbackDailyVerse(translationId)
 
                 val readingPlan = userRepository.getActiveReadingPlanSummary()
                 val recentSermon = userRepository.getLatestSermonSummary()
@@ -68,7 +81,7 @@ class HomeViewModel(
     )
 
     companion object {
-        const val DEFAULT_PRIMARY_TRANSLATION_ID = "ko_krv"
+        const val DEFAULT_PRIMARY_TRANSLATION_ID = "ko_krv_old"
         private const val DAILY_VERSE_BOOK_ID = 20
         private const val DAILY_VERSE_CHAPTER = 16
         private const val DAILY_VERSE_NUMBER = 9

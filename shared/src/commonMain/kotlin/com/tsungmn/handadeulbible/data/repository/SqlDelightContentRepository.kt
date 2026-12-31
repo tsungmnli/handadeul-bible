@@ -1,8 +1,10 @@
 package com.tsungmn.handadeulbible.data.repository
 
 import com.tsungmn.handadeulbible.db.content.ContentDatabase
+import com.tsungmn.handadeulbible.domain.bible.BiblePackCatalog
 import com.tsungmn.handadeulbible.domain.model.AppendixEntry
 import com.tsungmn.handadeulbible.domain.model.BibleBookInfo
+import com.tsungmn.handadeulbible.domain.model.BibleVerseInsert
 import com.tsungmn.handadeulbible.domain.model.BookIntroSection
 import com.tsungmn.handadeulbible.domain.model.BookIntroduction
 import com.tsungmn.handadeulbible.domain.model.DailyVerse
@@ -43,6 +45,7 @@ class SqlDelightContentRepository(
     override suspend fun getTranslations(languageCode: String?): List<TranslationInfo> {
         val rows = if (languageCode == null) {
             q.selectAllTranslations().executeAsList().map { row ->
+                val descriptor = BiblePackCatalog.find(row.id)
                 TranslationInfo(
                     id = row.id,
                     languageCode = row.language_code,
@@ -50,10 +53,14 @@ class SqlDelightContentRepository(
                     abbreviation = row.abbreviation,
                     isBundled = row.is_bundled != 0L,
                     packVersion = row.pack_version.toInt(),
+                    downloadedAt = row.downloaded_at,
+                    isDownloadable = descriptor != null,
+                    estimatedSizeMb = descriptor?.estimatedSizeMb,
                 )
             }
         } else {
             q.selectTranslationsByLanguage(languageCode).executeAsList().map { row ->
+                val descriptor = BiblePackCatalog.find(row.id)
                 TranslationInfo(
                     id = row.id,
                     languageCode = row.language_code,
@@ -61,6 +68,9 @@ class SqlDelightContentRepository(
                     abbreviation = row.abbreviation,
                     isBundled = row.is_bundled != 0L,
                     packVersion = row.pack_version.toInt(),
+                    downloadedAt = row.downloaded_at,
+                    isDownloadable = descriptor != null,
+                    estimatedSizeMb = descriptor?.estimatedSizeMb,
                 )
             }
         }
@@ -300,6 +310,39 @@ class SqlDelightContentRepository(
             }
         }
     }
+
+    override suspend fun installTranslationPack(
+        translationId: String,
+        verses: List<BibleVerseInsert>,
+        downloadedAtEpochMs: Long,
+    ) {
+        database.transaction {
+            q.deleteVersesByTranslation(translationId)
+            verses.forEach { verse ->
+                q.upsertVerse(
+                    translation_id = translationId,
+                    book_id = verse.bookId.toLong(),
+                    chapter = verse.chapter.toLong(),
+                    verse = verse.verse.toLong(),
+                    text = verse.text,
+                )
+            }
+            q.markTranslationDownloaded(
+                downloaded_at = downloadedAtEpochMs,
+                id = translationId,
+            )
+        }
+    }
+
+    override suspend fun uninstallTranslationPack(translationId: String) {
+        database.transaction {
+            q.deleteVersesByTranslation(translationId)
+            q.clearTranslationDownload(translationId)
+        }
+    }
+
+    override suspend fun getVerseCount(translationId: String): Int =
+        q.selectVerseCountByTranslation(translationId).executeAsOne().toInt()
 
     private companion object {
         val json = Json { ignoreUnknownKeys = true }

@@ -157,6 +157,29 @@ upsertTranslation:
 INSERT OR REPLACE INTO translations(id, language_code, name, abbreviation, copyright_notice, is_bundled, pack_version, downloaded_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 
+insertTranslationIfMissing:
+INSERT OR IGNORE INTO translations(id, language_code, name, abbreviation, copyright_notice, is_bundled, pack_version, downloaded_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+markTranslationDownloaded:
+UPDATE translations
+SET downloaded_at = ?
+WHERE id = ?;
+
+clearTranslationDownload:
+UPDATE translations
+SET downloaded_at = NULL
+WHERE id = ?;
+
+deleteVersesByTranslation:
+DELETE FROM verses
+WHERE translation_id = ?;
+
+selectVerseCountByTranslation:
+SELECT COUNT(*)
+FROM verses
+WHERE translation_id = ?;
+
 upsertBook:
 INSERT OR REPLACE INTO books(book_id, testament, chapter_count)
 VALUES (?, ?, ?);
@@ -167,6 +190,10 @@ VALUES (?, ?, ?, ?, ?);
 
 upsertVerse:
 INSERT OR REPLACE INTO verses(translation_id, book_id, chapter, verse, text)
+VALUES (?, ?, ?, ?, ?);
+
+insertVerseIfMissing:
+INSERT OR IGNORE INTO verses(translation_id, book_id, chapter, verse, text)
 VALUES (?, ?, ?, ?, ?);
 
 upsertBookIntroduction:

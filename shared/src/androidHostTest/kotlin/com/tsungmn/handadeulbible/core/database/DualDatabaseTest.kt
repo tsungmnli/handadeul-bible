@@ -564,4 +564,59 @@ class DualDatabaseTest {
         assertEquals(2, restoredSermon.passages.first().chapterEnd)
         assertEquals(1, restoredSermon.timestamps.size)
     }
+
+    @Test
+    fun installAndUninstallTranslationPackRoundTrip() = runBlocking {
+        val db = createContentDb()
+        SampleContentSeeder.seedIfNeeded(db)
+        val repo = SqlDelightContentRepository(db)
+
+        val verses = listOf(
+            com.tsungmn.handadeulbible.domain.model.BibleVerseInsert(1, 1, 1, "In the beginning God created the heavens and the earth."),
+            com.tsungmn.handadeulbible.domain.model.BibleVerseInsert(1, 1, 2, "And the earth was waste and void."),
+        )
+        repo.installTranslationPack("en_asv", verses, downloadedAtEpochMs = 123456L)
+
+        val installed = repo.getTranslations().first { it.id == "en_asv" }
+        assertTrue(installed.isInstalled)
+        assertEquals(123456L, installed.downloadedAt)
+        assertTrue(installed.isDownloadable)
+        assertEquals(2, repo.getVerseCount("en_asv"))
+
+        val parallel = repo.getParallelChapter("ko_krv", "en_asv", bookId = 1, chapter = 1)
+        assertEquals("In the beginning God created the heavens and the earth.", parallel.first().secondaryText)
+
+        repo.uninstallTranslationPack("en_asv")
+        val afterDelete = repo.getTranslations().first { it.id == "en_asv" }
+        assertEquals(false, afterDelete.isInstalled)
+        assertEquals(null, afterDelete.downloadedAt)
+        assertEquals(0, repo.getVerseCount("en_asv"))
+    }
+
+    @Test
+    fun seederSkipsFakeSampleVersesWhenBundledContentExists() = runBlocking {
+        val db = createContentDb()
+        val q = db.contentSchemaQueries
+        q.upsertMeta(SampleContentSeeder.META_BUNDLED_CONTENT_VERSION, "2026.12.31-pd2-slim")
+        q.upsertLanguage("ko", "한국어", "HANGUL", "CHOSEONG", 0L, "noto_serif_kr")
+        q.upsertTranslation("ko_krv_old", "ko", "개역한글", "한글", "Public Domain", 1L, 1L, null)
+        q.upsertBook(1L, "OT", 50L)
+        q.upsertVerse("ko_krv_old", 1L, 1L, 1L, "태초에 하나님이 천지를 창조하시니라")
+
+        SampleContentSeeder.seedIfNeeded(db)
+        val repo = SqlDelightContentRepository(db)
+
+        val translations = repo.getTranslations()
+        assertTrue(translations.first { it.id == "ko_krv_old" }.isBundled)
+        assertEquals(false, translations.first { it.id == "ko_krv" }.isBundled)
+        assertEquals(false, translations.first { it.id == "mn_mbs" }.isBundled)
+        assertEquals(1, repo.getVerseCount("ko_krv_old"))
+        assertEquals(0, repo.getVerseCount("ko_krv"))
+        assertEquals(0, repo.getVerseCount("ko_rnksv"))
+        assertEquals(0, repo.getVerseCount("mn_mbs"))
+        assertEquals(66, repo.getLocalizedBooks("ko").size)
+        assertEquals(66, repo.getLocalizedBooks("mn").size)
+        assertTrue(repo.getAppendixEntries("ko").isNotEmpty())
+        assertTrue(repo.getHymns("ko").isNotEmpty())
+    }
 }
