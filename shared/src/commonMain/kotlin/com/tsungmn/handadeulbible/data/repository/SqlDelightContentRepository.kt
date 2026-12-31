@@ -7,6 +7,7 @@ import com.tsungmn.handadeulbible.domain.model.BookIntroSection
 import com.tsungmn.handadeulbible.domain.model.BookIntroduction
 import com.tsungmn.handadeulbible.domain.model.DailyVerse
 import com.tsungmn.handadeulbible.domain.model.DictionaryEntryDetail
+import com.tsungmn.handadeulbible.domain.model.HymnItem
 import com.tsungmn.handadeulbible.domain.model.LanguageInfo
 import com.tsungmn.handadeulbible.domain.model.MorphemePart
 import com.tsungmn.handadeulbible.domain.model.ParallelVerse
@@ -250,6 +251,55 @@ class SqlDelightContentRepository(
                 sortOrder = row.sort_order.toInt(),
             )
         }
+
+    override suspend fun getHymns(languageCode: String): List<HymnItem> =
+        q.selectHymnsByLanguage(languageCode).executeAsList().map { row ->
+            HymnItem(
+                id = row.id,
+                number = row.number.toInt(),
+                languageCode = row.language_code,
+                title = row.title,
+                referenceVerse = row.reference_verse,
+                lyrics = row.lyrics.orEmpty(),
+                isPublicDomain = row.is_public_domain != 0L,
+                melodyUrl = row.melody_url,
+                vocalUrl = row.vocal_url,
+            )
+        }
+
+    override suspend fun getHymnById(id: String): HymnItem? =
+        q.selectHymnById(id).executeAsOneOrNull()?.let { row ->
+            HymnItem(
+                id = row.id,
+                number = row.number.toInt(),
+                languageCode = row.language_code,
+                title = row.title,
+                referenceVerse = row.reference_verse,
+                lyrics = row.lyrics.orEmpty(),
+                isPublicDomain = row.is_public_domain != 0L,
+                melodyUrl = row.melody_url,
+                vocalUrl = row.vocal_url,
+            )
+        }
+
+    override suspend fun importHymnPack(hymns: List<HymnItem>) {
+        if (hymns.isEmpty()) return
+        database.transaction {
+            hymns.forEach { hymn ->
+                q.upsertHymn(
+                    id = hymn.id,
+                    number = hymn.number.toLong(),
+                    language_code = hymn.languageCode,
+                    title = hymn.title,
+                    reference_verse = hymn.referenceVerse,
+                    lyrics = hymn.lyrics,
+                    is_public_domain = if (hymn.isPublicDomain) 1L else 0L,
+                    melody_url = hymn.melodyUrl,
+                    vocal_url = hymn.vocalUrl,
+                )
+            }
+        }
+    }
 
     private companion object {
         val json = Json { ignoreUnknownKeys = true }

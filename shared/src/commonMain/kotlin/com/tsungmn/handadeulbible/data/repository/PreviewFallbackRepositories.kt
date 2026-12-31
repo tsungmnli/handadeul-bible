@@ -14,6 +14,8 @@ import com.tsungmn.handadeulbible.domain.model.BookIntroduction
 import com.tsungmn.handadeulbible.domain.model.DailyVerse
 import com.tsungmn.handadeulbible.domain.model.DictionaryEntryDetail
 import com.tsungmn.handadeulbible.domain.model.HomeShortcutCounts
+import com.tsungmn.handadeulbible.domain.model.HymnItem
+import com.tsungmn.handadeulbible.domain.model.HymnUserRecord
 import com.tsungmn.handadeulbible.domain.model.LanguageInfo
 import com.tsungmn.handadeulbible.domain.model.ParallelVerse
 import com.tsungmn.handadeulbible.domain.model.ReadingPlanRecord
@@ -206,6 +208,30 @@ class PreviewContentRepository : ContentRepository {
             AppendixEntry("responsive_reading", "ko", "RESPONSIVE", "교독문", "인도자: 여호와는 나의 목자시니 내게 부족함이 없으리로다\n회중: 그가 나를 푸른 풀밭에 누이시며 쉴 만한 물 가로 인도하시는도다", 4),
         )
     }
+
+    private val previewHymns = mutableListOf(
+        HymnItem("hymn_ko_1", 1, "ko", "만복의 근원 하나님", "시 100:1-2", "1. 만복의 근원 하나님 온 백성 찬송드리고\n저 천사여 찬송하세 찬송 성부 성자 성령 아멘", true),
+        HymnItem("hymn_ko_115", 115, "ko", "기쁘다 구주 오셨네", "눅 2:10", "1. 기쁘다 구주 오셨네 만백성 맞으라\n온 교회여 다 일어나 다 찬양하여라\n다 찬양하여라 다 찬양 찬양하여라\n\n2. 구세주 탄생했으니 찬양하여라\n세상의 만물들아 다 화답하여라\n다 화답하여라 다 화답 화답하여라", true),
+        HymnItem("hymn_ko_122", 122, "ko", "참 반가운 성도여", "눅 2:15", "1. 참 반가운 성도여 다 이리 와서\n베들레헴 성내에 가 봅시다\n\n후렴. 왕 되신 주께 경배하세\n왕 되신 주께 경배하세", true),
+        HymnItem("hymn_ko_126", 126, "ko", "천사 찬송하기를", "눅 2:14", "1. 천사 찬송하기를 거룩하신 구주께\n영광 돌려보내세 구주 오늘 나셨네", true),
+        HymnItem("hymn_ko_305", 305, "ko", "나 같은 죄인 살리신", "엡 2:8", "1. 나 같은 죄인 살리신 주 은혜 놀라워\n잃었던 생명 찾았고 광명을 얻었네\n\n2. 큰 죄악에서 건지신 주 은혜 고마워\n나 처음 믿은 그 시간 귀하고 귀하다", true),
+        HymnItem("hymn_ko_405", 405, "ko", "주의 친절한 팔에 안기세", "신 33:27", "1. 주의 친절한 팔에 안기세 우리 맘이 평안하리니\n항상 기쁘고 복이 되겠네 영원하신 팔에 안기세", true),
+        HymnItem("hymn_ko_545", 545, "ko", "이 눈에 아무 증거 아니 뵈어도", "히 11:1", "1. 이 눈에 아무 증거 아니 뵈어도\n믿음만을 가지고서 늘 걸으며", true),
+        HymnItem("hymn_ko_620", 620, "ko", "여기에 모인 우리", "마 18:20", "1. 여기에 모인 우리 주의 은총 받은 자여라\n주께서 이 자리에 함께 계심을 아노라", true),
+    )
+
+    override suspend fun getHymns(languageCode: String): List<HymnItem> =
+        previewHymns.filter { it.languageCode == languageCode }.sortedBy { it.number }
+
+    override suspend fun getHymnById(id: String): HymnItem? =
+        previewHymns.firstOrNull { it.id == id }
+
+    override suspend fun importHymnPack(hymns: List<HymnItem>) {
+        hymns.forEach { incoming ->
+            val idx = previewHymns.indexOfFirst { it.id == incoming.id }
+            if (idx >= 0) previewHymns[idx] = incoming else previewHymns.add(incoming)
+        }
+    }
 }
 
 class PreviewUserRepository : UserRepository {
@@ -285,4 +311,22 @@ class PreviewUserRepository : UserRepository {
     override suspend fun exportUserBackupSnapshot(exportedAtEpochMs: Long): HandadeulBackupSnapshot =
         HandadeulBackupSnapshot(exportedAtEpochMs = exportedAtEpochMs)
     override suspend fun restoreUserBackupSnapshot(snapshot: HandadeulBackupSnapshot) = Unit
+
+    private val previewHymnRecords = mutableListOf<HymnUserRecord>()
+
+    override suspend fun getHymnUserItems(): List<HymnUserRecord> =
+        previewHymnRecords.sortedByDescending { it.updatedAt }
+
+    override suspend fun upsertHymnUserItem(item: HymnUserRecord) {
+        val idx = previewHymnRecords.indexOfFirst { it.id == item.id }
+        if (idx >= 0) previewHymnRecords[idx] = item else previewHymnRecords.add(item)
+    }
+
+    override suspend fun deleteHymnUserItem(id: String) {
+        previewHymnRecords.removeAll { it.id == id }
+    }
+
+    override suspend fun deleteHymnUserItemByTypeAndHymnId(itemType: String, hymnId: String) {
+        previewHymnRecords.removeAll { it.itemType == itemType && it.hymnId == hymnId }
+    }
 }

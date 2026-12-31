@@ -3,6 +3,7 @@ package com.tsungmn.handadeulbible.ui.navigation
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -29,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -69,6 +71,7 @@ import com.tsungmn.handadeulbible.domain.model.WorshipType
 import com.tsungmn.handadeulbible.ui.components.ClipChip
 import com.tsungmn.handadeulbible.ui.components.GlobalMiniPlayer
 import com.tsungmn.handadeulbible.ui.components.HandadeulBottomBar
+import com.tsungmn.handadeulbible.ui.components.LocalMiniPlayerInset
 import com.tsungmn.handadeulbible.ui.components.HandadeulEmptyState
 import com.tsungmn.handadeulbible.ui.components.HandadeulTab
 import com.tsungmn.handadeulbible.ui.components.HandadeulToastData
@@ -89,6 +92,13 @@ import com.tsungmn.handadeulbible.ui.screens.bible.BibleViewModel
 import com.tsungmn.handadeulbible.ui.screens.bible.SplitPaneTarget
 import com.tsungmn.handadeulbible.ui.screens.home.HomeScreen
 import com.tsungmn.handadeulbible.ui.screens.home.HomeViewModel
+import com.tsungmn.handadeulbible.ui.screens.hymn.HymnFavoritesScreen
+import com.tsungmn.handadeulbible.ui.screens.hymn.HymnLyricsScreen
+import com.tsungmn.handadeulbible.ui.screens.hymn.HymnMainScreen
+import com.tsungmn.handadeulbible.ui.screens.hymn.HymnPlaylistDetailScreen
+import com.tsungmn.handadeulbible.ui.screens.hymn.HymnSearchScreen
+import com.tsungmn.handadeulbible.ui.screens.hymn.HymnSheetViewerScreen
+import com.tsungmn.handadeulbible.ui.screens.hymn.HymnViewModel
 import com.tsungmn.handadeulbible.ui.screens.readingplan.ReadingPlanScreen
 import com.tsungmn.handadeulbible.ui.screens.readingplan.ReadingPlanUiState
 import com.tsungmn.handadeulbible.ui.screens.readingplan.ReadingPlanViewModel
@@ -153,6 +163,21 @@ sealed interface HandadeulRoute {
     data object Hymn : HandadeulRoute
 
     @Serializable
+    data object HymnSearch : HandadeulRoute
+
+    @Serializable
+    data object HymnFavorites : HandadeulRoute
+
+    @Serializable
+    data object HymnSheetViewer : HandadeulRoute
+
+    @Serializable
+    data object HymnLyrics : HandadeulRoute
+
+    @Serializable
+    data class HymnPlaylistDetail(val playlistId: String) : HandadeulRoute
+
+    @Serializable
     data object Appendix : HandadeulRoute
 
     @Serializable
@@ -193,6 +218,11 @@ fun HandadeulRoute.toTabOrNull(): HandadeulTab? = when (this) {
     HandadeulRoute.ReadingPlan,
     HandadeulRoute.ReadingPlanWizard,
     HandadeulRoute.VerseShareCard,
+    HandadeulRoute.HymnSearch,
+    HandadeulRoute.HymnFavorites,
+    HandadeulRoute.HymnSheetViewer,
+    HandadeulRoute.HymnLyrics,
+    is HandadeulRoute.HymnPlaylistDetail,
     -> null
 }
 
@@ -241,6 +271,13 @@ fun HandadeulAppShell(
             initialLanguageCode = appState.uiLanguageCode,
         )
     }
+    val hymnViewModel = viewModel(key = "hymn") {
+        HymnViewModel(
+            contentRepository = repositories.content,
+            userRepository = repositories.user,
+        )
+    }
+    val hymnUiState by hymnViewModel.uiState.collectAsState()
     val backupHandler = remember { createPlatformBackupFileHandler() }
     var savedBackupFiles by remember { mutableStateOf(backupHandler.listBackupFiles()) }
     var backupStatusMessage by remember { mutableStateOf<String?>(null) }
@@ -288,6 +325,8 @@ fun HandadeulAppShell(
     var availableTranslations by remember { mutableStateOf<List<TranslationInfo>>(emptyList()) }
     var copyFormatSettings by remember { mutableStateOf(BibleCopyFormatSettings()) }
     var activeSharePayload by remember { mutableStateOf<VerseShareCardPayload?>(null) }
+    var isHymnMainPlayerVisible by remember { mutableStateOf(true) }
+    var hymnScrollToTopTrigger by remember { mutableStateOf(0) }
 
     fun persistPreference(key: String, value: String) {
         prefClock += 1
@@ -334,6 +373,12 @@ fun HandadeulAppShell(
         }
         selectedTab = tab
         exitBackArmed = false
+    }
+
+    fun openHymnPlayerAtTop() {
+        hymnScrollToTopTrigger += 1
+        navigateToTab(HandadeulTab.HYMN)
+        navController.popBackStack(HandadeulRoute.MainTabs, inclusive = false)
     }
 
     PlatformKeepScreenOn(enabled = appState.isWorshipMode)
@@ -399,12 +444,60 @@ fun HandadeulAppShell(
                     }
 
                     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                    val hideBottomBar = isBibleVerseSelecting ||
+                        (selectedTab == HandadeulTab.BIBLE && isBibleAutoScrolling) ||
+                        (selectedTab == HandadeulTab.BIBLE && bibleSuccess?.isSplitMode == true)
+                    val isSermonPlayingSession = playbackSnapshot.audioPath != null &&
+                        (playbackSnapshot.isPlaying || playbackSnapshot.positionMs > 0L)
+                    val currentHymn = hymnUiState.currentHymn
+                    val effectiveMiniPlayer = when {
+                        isSermonPlayingSession -> {
+                            val activeSermon = (sermonDetailState as? com.tsungmn.handadeulbible.ui.screens.recording.SermonDetailUiState.Success)
+                                ?.detail?.sermon
+                            MiniPlayerState(
+                                isVisible = true,
+                                title = activeSermon?.title ?: "설교 녹음 재생",
+                                subtitle = if (playbackSnapshot.isPlaying) "설교 녹음 · 재생 중" else "설교 녹음 · 일시정지",
+                                isPlaying = playbackSnapshot.isPlaying,
+                                supportsLyricMode = false,
+                            )
+                        }
+                        hymnUiState.hasActivePlaybackSession &&
+                            currentHymn != null &&
+                            !(selectedTab == HandadeulTab.HYMN && isHymnMainPlayerVisible) -> {
+                            val sleepLabel = hymnUiState.sleepRemainingLabel
+                            val statusLabel = when {
+                                sleepLabel != null -> "찬양 · 취침 $sleepLabel"
+                                hymnUiState.isPlaying -> "찬양 · 재생 중"
+                                else -> "찬양 · 일시정지"
+                            }
+                            MiniPlayerState(
+                                isVisible = true,
+                                title = "${currentHymn.formattedNumber} ${currentHymn.title}",
+                                subtitle = statusLabel,
+                                isPlaying = hymnUiState.isPlaying,
+                                supportsLyricMode = true,
+                                isWithLyrics = hymnUiState.isWithLyricsMode,
+                            )
+                        }
+                        else -> appState.miniPlayer
+                    }
+                    val miniPlayerInset by animateDpAsState(
+                        targetValue = if (effectiveMiniPlayer.isVisible && !hideBottomBar) {
+                            HandadeulSizes.miniPlayerHeight
+                        } else {
+                            HandadeulElevation.flat
+                        },
+                        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+                        label = "GlobalMiniPlayerInset",
+                    )
 
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(MaterialTheme.colorScheme.background),
                     ) {
+                        CompositionLocalProvider(LocalMiniPlayerInset provides miniPlayerInset) {
                         Crossfade(
                             targetState = selectedTab,
                             animationSpec = tween(durationMillis = 220),
@@ -610,30 +703,49 @@ fun HandadeulAppShell(
                                     }
 
                                     HandadeulTab.HYMN -> {
-                                        HymnShellScreen(
-                                            isMiniPlayerVisible = appState.miniPlayer.isVisible,
-                                            onStartSampleHymn = {
-                                                appState = appState.copy(
-                                                    miniPlayer = MiniPlayerState(
-                                                        isVisible = true,
-                                                        title = "115장 기쁘다 구주 오셨네",
-                                                        subtitle = "새찬송가 · 샘플 미니 플레이어",
-                                                        isPlaying = true,
-                                                        supportsLyricMode = true,
-                                                        isWithLyrics = true,
-                                                    ),
-                                                )
+                                        val isSermonPlayingSession = playbackSnapshot.audioPath != null &&
+                                            (playbackSnapshot.isPlaying || playbackSnapshot.positionMs > 0L)
+                                        val showMiniPlayer = isSermonPlayingSession ||
+                                            (hymnUiState.hasActivePlaybackSession && !isHymnMainPlayerVisible) ||
+                                            appState.miniPlayer.isVisible
+                                        HymnMainScreen(
+                                            uiState = hymnUiState,
+                                            isDarkTheme = effectiveDark,
+                                            isMiniPlayerVisible = showMiniPlayer,
+                                            scrollToTopTrigger = hymnScrollToTopTrigger,
+                                            onMainPlayerVisibilityChanged = { isHymnMainPlayerVisible = it },
+                                            onOpenSearch = { navController.navigate(HandadeulRoute.HymnSearch) },
+                                            onOpenFavorites = { navController.navigate(HandadeulRoute.HymnFavorites) },
+                                            onOpenPlaylist = { playlistId ->
+                                                navController.navigate(HandadeulRoute.HymnPlaylistDetail(playlistId))
                                             },
+                                            onOpenSheetViewer = { navController.navigate(HandadeulRoute.HymnSheetViewer) },
+                                            onOpenLyrics = { navController.navigate(HandadeulRoute.HymnLyrics) },
+                                            onSelectHymn = { id, autoPlay ->
+                                                hymnViewModel.selectHymn(id, autoPlay = autoPlay)
+                                            },
+                                            onPrevious = { hymnViewModel.previousHymn() },
+                                            onNext = { hymnViewModel.nextHymn() },
+                                            onTogglePlayPause = hymnViewModel::togglePlayPause,
+                                            onSeekTo = hymnViewModel::seekTo,
+                                            onToggleShuffle = hymnViewModel::toggleShuffle,
+                                            onToggleLyricMode = hymnViewModel::toggleLyricMode,
+                                            onSetSleepTimer = hymnViewModel::setSleepTimer,
+                                            onToggleFavorite = hymnViewModel::toggleFavorite,
+                                            onCreatePlaylist = hymnViewModel::createPlaylist,
+                                            onToggleHymnInPlaylist = hymnViewModel::toggleHymnInPlaylist,
+                                            onToggleDarkSheetStyle = hymnViewModel::toggleDarkSheetStyle,
+                                            onSavePersonalHymn = hymnViewModel::savePersonalHymn,
+                                            onDeletePersonalHymn = hymnViewModel::deletePersonalHymn,
+                                            onRetry = hymnViewModel::load,
                                         )
                                     }
                                 }
                             }
                         }
+                        }
 
                         // 구절 선택/자동 스크롤/화면 분할 중에는 하단 4탭 바가 레이아웃 리사이즈 없이 오버레이로 자연스럽게 퇴장
-                        val hideBottomBar = isBibleVerseSelecting ||
-                            (selectedTab == HandadeulTab.BIBLE && isBibleAutoScrolling) ||
-                            (selectedTab == HandadeulTab.BIBLE && bibleSuccess?.isSplitMode == true)
                         AnimatedVisibility(
                             visible = !hideBottomBar,
                             enter = slideInVertically(
@@ -657,35 +769,60 @@ fun HandadeulAppShell(
                         ) {
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 GlobalMiniPlayer(
-                                    visible = appState.miniPlayer.isVisible,
-                                    title = appState.miniPlayer.title,
-                                    subtitle = appState.miniPlayer.subtitle,
-                                    isPlaying = appState.miniPlayer.isPlaying,
-                                    supportsLyricMode = appState.miniPlayer.supportsLyricMode,
-                                    isWithLyrics = appState.miniPlayer.isWithLyrics,
+                                    visible = effectiveMiniPlayer.isVisible,
+                                    title = effectiveMiniPlayer.title,
+                                    subtitle = effectiveMiniPlayer.subtitle,
+                                    isPlaying = effectiveMiniPlayer.isPlaying,
+                                    supportsLyricMode = effectiveMiniPlayer.supportsLyricMode,
+                                    isWithLyrics = effectiveMiniPlayer.isWithLyrics,
                                     onToggleLyricMode = {
-                                        appState = appState.copy(
-                                            miniPlayer = appState.miniPlayer.copy(
-                                                isWithLyrics = !appState.miniPlayer.isWithLyrics,
-                                            ),
-                                        )
+                                        if (hymnUiState.hasActivePlaybackSession) {
+                                            hymnViewModel.toggleLyricMode()
+                                        } else {
+                                            appState = appState.copy(
+                                                miniPlayer = appState.miniPlayer.copy(
+                                                    isWithLyrics = !appState.miniPlayer.isWithLyrics,
+                                                ),
+                                            )
+                                        }
                                     },
                                     onTogglePlayPause = {
-                                        appState = appState.copy(
-                                            miniPlayer = appState.miniPlayer.copy(
-                                                isPlaying = !appState.miniPlayer.isPlaying,
-                                            ),
-                                        )
+                                        when {
+                                            isSermonPlayingSession -> recordingViewModel.togglePlayPauseDetail()
+                                            hymnUiState.hasActivePlaybackSession -> hymnViewModel.togglePlayPause()
+                                            else -> appState = appState.copy(
+                                                miniPlayer = appState.miniPlayer.copy(
+                                                    isPlaying = !appState.miniPlayer.isPlaying,
+                                                ),
+                                            )
+                                        }
                                     },
                                     onClose = {
-                                        appState = appState.copy(
-                                            miniPlayer = appState.miniPlayer.copy(
-                                                isVisible = false,
-                                                isPlaying = false,
-                                            ),
-                                        )
+                                        when {
+                                            isSermonPlayingSession -> recordingViewModel.stopAudioPlayback()
+                                            hymnUiState.hasActivePlaybackSession -> hymnViewModel.stopPlayback()
+                                            else -> appState = appState.copy(
+                                                miniPlayer = appState.miniPlayer.copy(
+                                                    isVisible = false,
+                                                    isPlaying = false,
+                                                ),
+                                            )
+                                        }
                                     },
-                                    onOpenPlayer = { navigateToTab(HandadeulTab.HYMN) },
+                                    onOpenPlayer = {
+                                        if (isSermonPlayingSession) {
+                                            val activeId = (sermonDetailState as? com.tsungmn.handadeulbible.ui.screens.recording.SermonDetailUiState.Success)
+                                                ?.detail?.sermon?.id
+                                            if (activeId != null) {
+                                                navController.navigate(HandadeulRoute.SermonDetail(activeId))
+                                            } else {
+                                                navigateToTab(HandadeulTab.RECORDING)
+                                            }
+                                        } else {
+                                            hymnScrollToTopTrigger += 1
+                                            navigateToTab(HandadeulTab.HYMN)
+                                        }
+                                    },
                                 )
 
                                 HandadeulBottomBar(
@@ -1215,45 +1352,166 @@ fun HandadeulAppShell(
                         )
                     }
                 }
+
+                composable<HandadeulRoute.HymnSearch> {
+                    HymnSearchScreen(
+                        uiState = hymnUiState,
+                        isDarkTheme = effectiveDark,
+                        onQueryChange = hymnViewModel::setSearchQuery,
+                        onSelectHundredRange = hymnViewModel::selectHundredRange,
+                        onSelectHymn = { id ->
+                            hymnViewModel.selectHymn(id, autoPlay = false)
+                            openHymnPlayerAtTop()
+                        },
+                        onToggleFavorite = hymnViewModel::toggleFavorite,
+                        onRemoveRecent = hymnViewModel::removeRecent,
+                        onNavigateBack = { navController.popBackStack() },
+                    )
+                }
+
+                composable<HandadeulRoute.HymnFavorites> {
+                    val activeHymn = hymnUiState.currentHymn
+                    val sleepLabel = hymnUiState.sleepRemainingLabel
+                    val statusLabel = when {
+                        sleepLabel != null && hymnUiState.isPlaying -> "찬양 · 재생 중 · 취침 $sleepLabel"
+                        hymnUiState.isPlaying -> "찬양 · 재생 중"
+                        else -> "찬양 · 일시정지"
+                    }
+                    HymnFavoritesScreen(
+                        uiState = hymnUiState,
+                        isDarkTheme = effectiveDark,
+                        onQueryChange = hymnViewModel::setSearchQuery,
+                        onSelectSort = hymnViewModel::setFavoritesSort,
+                        onToggleRepeat = hymnViewModel::toggleRepeat,
+                        onToggleShuffle = hymnViewModel::toggleShuffle,
+                        onPlayAll = { list, shuffle ->
+                            hymnViewModel.playList(list, shuffle = shuffle)
+                        },
+                        onTogglePlayPause = hymnViewModel::togglePlayPause,
+                        onSelectHymn = { id, autoPlay ->
+                            hymnViewModel.selectHymnFromQueue(
+                                queueIds = hymnUiState.filteredFavorites.map { it.id },
+                                hymnId = id,
+                                autoPlay = autoPlay,
+                            )
+                            openHymnPlayerAtTop()
+                        },
+                        onOpenSheetViewer = { id ->
+                            hymnViewModel.selectHymn(id, autoPlay = false)
+                            navController.navigate(HandadeulRoute.HymnSheetViewer)
+                        },
+                        onOpenLyrics = { id ->
+                            hymnViewModel.selectHymn(id, autoPlay = false)
+                            navController.navigate(HandadeulRoute.HymnLyrics)
+                        },
+                        onToggleFavorite = hymnViewModel::toggleFavorite,
+                        onCreatePlaylist = { name -> hymnViewModel.createPlaylist(name) },
+                        onOpenPlaylist = { playlistId ->
+                            navController.navigate(HandadeulRoute.HymnPlaylistDetail(playlistId))
+                        },
+                        onDeletePlaylist = hymnViewModel::deletePlaylist,
+                        onNavigateBack = { navController.popBackStack() },
+                        miniPlayerContent = {
+                            GlobalMiniPlayer(
+                                visible = hymnUiState.hasActivePlaybackSession && activeHymn != null,
+                                title = activeHymn?.let { "${it.formattedNumber} ${it.title}" }.orEmpty(),
+                                subtitle = statusLabel,
+                                isPlaying = hymnUiState.isPlaying,
+                                supportsLyricMode = true,
+                                isWithLyrics = hymnUiState.isWithLyricsMode,
+                                onToggleLyricMode = hymnViewModel::toggleLyricMode,
+                                onTogglePlayPause = hymnViewModel::togglePlayPause,
+                                onClose = hymnViewModel::stopPlayback,
+                                onOpenPlayer = { openHymnPlayerAtTop() },
+                            )
+                        },
+                    )
+                }
+
+                composable<HandadeulRoute.HymnPlaylistDetail> { backStackEntry ->
+                    val route = backStackEntry.toRoute<HandadeulRoute.HymnPlaylistDetail>()
+                    val activeHymn = hymnUiState.currentHymn
+                    val sleepLabel = hymnUiState.sleepRemainingLabel
+                    val statusLabel = when {
+                        sleepLabel != null && hymnUiState.isPlaying -> "찬양 · 재생 중 · 취침 $sleepLabel"
+                        hymnUiState.isPlaying -> "찬양 · 재생 중"
+                        else -> "찬양 · 일시정지"
+                    }
+                    HymnPlaylistDetailScreen(
+                        playlistId = route.playlistId,
+                        uiState = hymnUiState,
+                        isDarkTheme = effectiveDark,
+                        onToggleRepeat = hymnViewModel::toggleRepeat,
+                        onToggleShuffle = hymnViewModel::toggleShuffle,
+                        onPlayAll = { list, shuffle ->
+                            hymnViewModel.playList(list, shuffle = shuffle)
+                        },
+                        onTogglePlayPause = hymnViewModel::togglePlayPause,
+                        onSelectHymn = { id, autoPlay ->
+                            val queueIds = hymnUiState.hymnsInPlaylist(route.playlistId).map { it.id }
+                            hymnViewModel.selectHymnFromQueue(
+                                queueIds = queueIds,
+                                hymnId = id,
+                                autoPlay = autoPlay,
+                            )
+                            openHymnPlayerAtTop()
+                        },
+                        onOpenSheetViewer = { id ->
+                            hymnViewModel.selectHymn(id, autoPlay = false)
+                            navController.navigate(HandadeulRoute.HymnSheetViewer)
+                        },
+                        onOpenLyrics = { id ->
+                            hymnViewModel.selectHymn(id, autoPlay = false)
+                            navController.navigate(HandadeulRoute.HymnLyrics)
+                        },
+                        onToggleHymnInPlaylist = hymnViewModel::toggleHymnInPlaylist,
+                        onRemoveHymn = hymnViewModel::removeHymnFromPlaylist,
+                        onRenamePlaylist = hymnViewModel::renamePlaylist,
+                        onDeletePlaylist = hymnViewModel::deletePlaylist,
+                        onNavigateBack = { navController.popBackStack() },
+                        miniPlayerContent = {
+                            GlobalMiniPlayer(
+                                visible = hymnUiState.hasActivePlaybackSession && activeHymn != null,
+                                title = activeHymn?.let { "${it.formattedNumber} ${it.title}" }.orEmpty(),
+                                subtitle = statusLabel,
+                                isPlaying = hymnUiState.isPlaying,
+                                supportsLyricMode = true,
+                                isWithLyrics = hymnUiState.isWithLyricsMode,
+                                onToggleLyricMode = hymnViewModel::toggleLyricMode,
+                                onTogglePlayPause = hymnViewModel::togglePlayPause,
+                                onClose = hymnViewModel::stopPlayback,
+                                onOpenPlayer = { openHymnPlayerAtTop() },
+                            )
+                        },
+                    )
+                }
+
+                composable<HandadeulRoute.HymnSheetViewer> {
+                    HymnSheetViewerScreen(
+                        uiState = hymnUiState,
+                        isDarkTheme = effectiveDark,
+                        onToggleDarkSheetStyle = hymnViewModel::toggleDarkSheetStyle,
+                        onPrevious = { hymnViewModel.previousHymn() },
+                        onNext = { hymnViewModel.nextHymn() },
+                        onTogglePlayPause = hymnViewModel::togglePlayPause,
+                        onOpenLyrics = { navController.navigate(HandadeulRoute.HymnLyrics) },
+                        onNavigateBack = { navController.popBackStack() },
+                    )
+                }
+
+                composable<HandadeulRoute.HymnLyrics> {
+                    HymnLyricsScreen(
+                        uiState = hymnUiState,
+                        onAdjustFontScale = hymnViewModel::adjustLyricsFontScale,
+                        onSaveNote = hymnViewModel::saveHymnNote,
+                        onPrevious = { hymnViewModel.previousHymn() },
+                        onNext = { hymnViewModel.nextHymn() },
+                        onTogglePlayPause = hymnViewModel::togglePlayPause,
+                        onOpenSheetViewer = { navController.navigate(HandadeulRoute.HymnSheetViewer) },
+                        onNavigateBack = { navController.popBackStack() },
+                    )
+                }
             }
-        }
-    }
-}
-
-@Composable
-private fun HymnShellScreen(
-    isMiniPlayerVisible: Boolean,
-    onStartSampleHymn: () -> Unit,
-) {
-    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-    ) {
-        HandadeulTopBar(
-            title = "찬양",
-            tintedBackground = true,
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .horizontalSafeDrawingPadding()
-                .padding(
-                    start = HandadeulSpacing.screenHorizontal,
-                    end = HandadeulSpacing.screenHorizontal,
-                    bottom = HandadeulSizes.bottomBarHeight + navBarBottom,
-                ),
-            verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.md),
-        ) {
-            HandadeulEmptyState(
-                iconRes = Res.drawable.ic_music_note,
-                title = "저작권 안전한 찬양 플레이어",
-                description = "퍼블릭 도메인 찬송가와 개인 외부 링크(YouTube/Spotify)가 Phase 6에서 연결됩니다.",
-                actionText = if (isMiniPlayerVisible) "미니 플레이어 재생 중" else "미니 플레이어 미리보기",
-                onActionClick = onStartSampleHymn,
-            )
         }
     }
 }

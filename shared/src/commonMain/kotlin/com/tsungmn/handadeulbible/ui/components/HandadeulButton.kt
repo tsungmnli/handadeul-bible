@@ -60,6 +60,7 @@ fun HandadeulButton(
     isLoading: Boolean = false,
     compactShape: Boolean = false,
     leadingIcon: DrawableResource? = null,
+    fillWidth: Boolean = true,
 ) {
     val extendedColors = HandadeulTheme.colors
     val colorScheme = MaterialTheme.colorScheme
@@ -116,12 +117,11 @@ fun HandadeulButton(
             .semantics { role = Role.Button },
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
+            modifier = (if (fillWidth) Modifier.fillMaxWidth() else Modifier)
                 .padding(
                     PaddingValues(
-                        horizontal = HandadeulSpacing.md,
-                        vertical = HandadeulSpacing.md,
+                        horizontal = if (fillWidth) HandadeulSpacing.md else HandadeulSpacing.lg,
+                        vertical = if (fillWidth) HandadeulSpacing.md else HandadeulSpacing.sm,
                     ),
                 ),
             horizontalArrangement = Arrangement.Center,
@@ -146,10 +146,10 @@ fun HandadeulButton(
 
             Text(
                 text = text,
-                style = MaterialTheme.typography.titleLarge,
+                style = if (fillWidth) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
                 color = contentColor,
                 textAlign = TextAlign.Center,
-                maxLines = 2,
+                maxLines = if (fillWidth) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }

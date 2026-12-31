@@ -57,6 +57,7 @@ import com.tsungmn.handadeulbible.ui.components.HandadeulTextField
 import com.tsungmn.handadeulbible.ui.components.HandadeulToastData
 import com.tsungmn.handadeulbible.ui.components.HandadeulToastHost
 import com.tsungmn.handadeulbible.ui.components.HandadeulTopBar
+import com.tsungmn.handadeulbible.ui.components.LocalMiniPlayerInset
 import com.tsungmn.handadeulbible.ui.components.horizontalSafeDrawingPadding
 import com.tsungmn.handadeulbible.ui.theme.HandadeulBorders
 import com.tsungmn.handadeulbible.ui.theme.HandadeulElevation
@@ -97,6 +98,7 @@ fun RecordingTabScreen(
     val colorScheme = MaterialTheme.colorScheme
     val extendedColors = HandadeulTheme.colors
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val miniPlayerInset = LocalMiniPlayerInset.current
     var isSearchVisible by remember { mutableStateOf(false) }
 
     val listSnackbarMessage = (uiState as? RecordingListUiState.Success)?.content?.snackbarMessage
@@ -276,7 +278,7 @@ fun RecordingTabScreen(
                                 .padding(
                                     start = HandadeulSpacing.screenHorizontal,
                                     end = HandadeulSpacing.screenHorizontal,
-                                    bottom = HandadeulSizes.bottomBarHeight + navBarBottom + HandadeulSpacing.xl,
+                                    bottom = HandadeulSizes.bottomBarHeight + navBarBottom + HandadeulSpacing.xl + miniPlayerInset,
                                 ),
                         ) {
                             HandadeulEmptyState(
@@ -307,7 +309,8 @@ fun RecordingTabScreen(
                                 bottom = HandadeulSizes.bottomBarHeight +
                                     HandadeulSizes.recordingMicFabSize +
                                     HandadeulSpacing.xl +
-                                    navBarBottom,
+                                    navBarBottom +
+                                    miniPlayerInset,
                             ),
                             verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
                         ) {
@@ -343,7 +346,7 @@ fun RecordingTabScreen(
                 .horizontalSafeDrawingPadding()
                 .padding(
                     end = HandadeulSpacing.screenHorizontal,
-                    bottom = HandadeulSizes.bottomBarHeight + HandadeulSpacing.md + navBarBottom,
+                    bottom = HandadeulSizes.bottomBarHeight + HandadeulSpacing.md + navBarBottom + miniPlayerInset,
                 )
                 .size(HandadeulSizes.recordingMicFabSize),
         ) {
@@ -366,7 +369,7 @@ fun RecordingTabScreen(
                 .padding(
                     start = HandadeulSpacing.md,
                     end = HandadeulSpacing.md,
-                    bottom = HandadeulSizes.bottomBarHeight + navBarBottom + HandadeulSpacing.md,
+                    bottom = HandadeulSizes.bottomBarHeight + navBarBottom + HandadeulSpacing.md + miniPlayerInset,
                 ),
         )
     }

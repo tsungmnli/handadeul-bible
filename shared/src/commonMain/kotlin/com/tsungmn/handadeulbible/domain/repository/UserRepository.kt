@@ -4,6 +4,7 @@ import com.tsungmn.handadeulbible.domain.backup.HandadeulBackupSnapshot
 import com.tsungmn.handadeulbible.domain.model.BibleWindowTab
 import com.tsungmn.handadeulbible.domain.model.ChapterSermonLink
 import com.tsungmn.handadeulbible.domain.model.HomeShortcutCounts
+import com.tsungmn.handadeulbible.domain.model.HymnUserRecord
 import com.tsungmn.handadeulbible.domain.model.ReadingPlanRecord
 import com.tsungmn.handadeulbible.domain.model.ReadingPlanSummary
 import com.tsungmn.handadeulbible.domain.model.RecentSermonSummary
@@ -80,4 +81,10 @@ interface UserRepository {
     // Local JSON Backup & Atomic Restore (Phase 3.4)
     suspend fun exportUserBackupSnapshot(exportedAtEpochMs: Long): HandadeulBackupSnapshot
     suspend fun restoreUserBackupSnapshot(snapshot: HandadeulBackupSnapshot)
+
+    // Hymn User Items (Phase 6.2)
+    suspend fun getHymnUserItems(): List<HymnUserRecord>
+    suspend fun upsertHymnUserItem(item: HymnUserRecord)
+    suspend fun deleteHymnUserItem(id: String)
+    suspend fun deleteHymnUserItemByTypeAndHymnId(itemType: String, hymnId: String)
 }

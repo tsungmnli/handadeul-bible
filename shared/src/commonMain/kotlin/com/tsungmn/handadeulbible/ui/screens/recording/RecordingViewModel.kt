@@ -539,6 +539,10 @@ class RecordingViewModel(
         player.setSpeed(next)
     }
 
+    fun stopAudioPlayback() {
+        player.stop()
+    }
+
     fun addTimestampAtCurrentPosition(note: String) {
         val state = _detailUiState.value as? SermonDetailUiState.Success ?: return
         val sermonId = state.detail.sermon.id

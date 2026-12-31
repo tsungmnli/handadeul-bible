@@ -104,6 +104,7 @@ import com.tsungmn.handadeulbible.ui.components.HandadeulSkeletonCard
 import com.tsungmn.handadeulbible.ui.components.HandadeulTextField
 import com.tsungmn.handadeulbible.ui.components.HandadeulToastData
 import com.tsungmn.handadeulbible.ui.components.HandadeulToastHost
+import com.tsungmn.handadeulbible.ui.components.LocalMiniPlayerInset
 import com.tsungmn.handadeulbible.ui.components.VerseBlock
 import com.tsungmn.handadeulbible.ui.components.VerseSelectionMode
 import com.tsungmn.handadeulbible.ui.components.horizontalSafeDrawingPadding
@@ -592,9 +593,9 @@ fun BibleScreen(
                                 end = HandadeulSpacing.sm,
                                 top = HandadeulSpacing.sm,
                                 bottom = if (selectionActive) {
-                                    HandadeulSizes.bottomBarHeight + HandadeulSpacing.xxl + HandadeulSpacing.xl + navBarBottom
+                                    HandadeulSizes.bottomBarHeight + HandadeulSpacing.xxl + HandadeulSpacing.xl + navBarBottom + LocalMiniPlayerInset.current
                                 } else {
-                                    HandadeulSizes.bottomBarHeight + HandadeulSpacing.xl + navBarBottom
+                                    HandadeulSizes.bottomBarHeight + HandadeulSpacing.xl + navBarBottom + LocalMiniPlayerInset.current
                                 },
                             ),
                             verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
@@ -1099,9 +1100,9 @@ fun BibleScreen(
                     start = HandadeulSpacing.md,
                     end = HandadeulSpacing.md,
                     bottom = if (successContent?.selectedVerses?.isNotEmpty() == true) {
-                        HandadeulSizes.bottomBarHeight + HandadeulSpacing.xxl + HandadeulSpacing.xl + navBarBottom
+                        HandadeulSizes.bottomBarHeight + HandadeulSpacing.xxl + HandadeulSpacing.xl + navBarBottom + LocalMiniPlayerInset.current
                     } else {
-                        HandadeulSizes.bottomBarHeight + navBarBottom + HandadeulSpacing.md
+                        HandadeulSizes.bottomBarHeight + navBarBottom + HandadeulSpacing.md + LocalMiniPlayerInset.current
                     },
                 ),
         )

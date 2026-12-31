@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -43,6 +44,11 @@ import handadeul_bible.shared.generated.resources.ic_music_note
 import handadeul_bible.shared.generated.resources.ic_pause
 import handadeul_bible.shared.generated.resources.ic_play_arrow
 import org.jetbrains.compose.resources.painterResource
+
+/**
+ * 전역 미니 플레이어 현재 표시 높이 (하단 4탭 화면의 FAB·리스트 여백 자동 조정용)
+ */
+val LocalMiniPlayerInset = compositionLocalOf { HandadeulElevation.flat }
 
 /**
  * 전역 미니 플레이어 슬롯 (HandadeulBottomBar 바로 위 배치, Phase 6 연동)

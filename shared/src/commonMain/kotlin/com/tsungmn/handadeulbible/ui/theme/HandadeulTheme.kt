@@ -521,6 +521,18 @@ object HandadeulSizes {
     val shareCardBokehRadius: Dp = 2.2.dp
     val shareCardSwatchDotRadius: Dp = 1.4.dp
     val shareCardUnitDp: Dp = 1.dp
+    val hymnHeroCardMinHeight: Dp = 260.dp
+    val hymnPlayButtonSize: Dp = 56.dp
+    val hymnMiniPlayButtonSize: Dp = 44.dp
+    val hymnThumbCardSize: Dp = 112.dp
+    val hymnListThumbSize: Dp = 54.dp
+    val hymnLyricsPreviewMinHeight: Dp = 156.dp
+    val hymnSearchBarHeight: Dp = 44.dp
+    val hymnSheetStaffGap: Dp = 7.dp
+    val hymnSheetStaffLineThickness: Dp = 1.dp
+    val hymnSheetNoteRadius: Dp = 3.5.dp
+    val hymnSheetBarlineWidth: Dp = 1.dp
+    val hymnBottomPlayerClearance: Dp = 148.dp
 }
 
 object HandadeulRadii {
@@ -929,6 +941,44 @@ fun handadeulShareCardTypography(
         letterSpacing = 0.em,
     ),
 )
+
+/**
+ * 찬양 악보 카드 전용 컬러 토큰 (라이트/따뜻한 종이/다크 부드러운 반전)
+ */
+@Immutable
+data class HandadeulHymnSheetPalette(
+    val paperBackground: Color,
+    val inkPrimary: Color,
+    val inkMuted: Color,
+    val staffLine: Color,
+    val border: Color,
+)
+
+object HandadeulHymnSheetColors {
+    val LightPaper = HandadeulHymnSheetPalette(
+        paperBackground = Color(0xFFFFFFFF),
+        inkPrimary = Color(0xFF1E1E24),
+        inkMuted = Color(0xFF5D5F70),
+        staffLine = Color(0xFF3E404D).copy(alpha = 0.42f),
+        border = Color(0xFFDDE0EC),
+    )
+
+    val WarmDimPaper = HandadeulHymnSheetPalette(
+        paperBackground = Color(0xFFEBE6DC),
+        inkPrimary = Color(0xFF25211B),
+        inkMuted = Color(0xFF5F564A),
+        staffLine = Color(0xFF474036).copy(alpha = 0.42f),
+        border = Color(0xFFD2C9BA),
+    )
+
+    val DarkInverted = HandadeulHymnSheetPalette(
+        paperBackground = Color(0xFF1B1B26),
+        inkPrimary = Color(0xFFECEAF4),
+        inkMuted = Color(0xFFAFAFC6),
+        staffLine = Color(0xFFECEAF4).copy(alpha = 0.30f),
+        border = Color(0xFF323347),
+    )
+}
 
 /**
  * 편의 접근자: HandadeulTheme.colors / HandadeulTheme.scriptureTypography

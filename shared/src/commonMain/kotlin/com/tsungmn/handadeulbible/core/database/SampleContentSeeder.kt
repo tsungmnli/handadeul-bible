@@ -9,7 +9,7 @@ import com.tsungmn.handadeulbible.db.content.ContentDatabase
  */
 object SampleContentSeeder {
     const val META_SEED_VERSION = "seed_version"
-    const val CURRENT_SEED_VERSION = "7"
+    const val CURRENT_SEED_VERSION = "10"
 
     fun seedIfNeeded(database: ContentDatabase) {
         val queries = database.contentSchemaQueries
@@ -23,6 +23,7 @@ object SampleContentSeeder {
             seedVerses(database)
             seedBookIntroductions(database)
             seedAppendix(database)
+            seedHymns(database)
             seedDictionary(database)
             seedVisualMedia(database)
             queries.upsertMeta(META_SEED_VERSION, CURRENT_SEED_VERSION)
@@ -418,6 +419,54 @@ object SampleContentSeeder {
             body = "啟：耶和華是我的牧者，我必不至缺乏。\n應：他使我躺臥在青草地上，領我在可安歇的水邊。\n啟：他使我的靈魂甦醒，為自己的名引導我走義路。\n應：我雖然行過死蔭的幽谷，也不怕遭害，因為你與我同在。\n啟：我一生一世必有恩惠慈愛隨著我。\n應：我且要住在耶和華的殿中，直到永遠。阿們。",
             sort_order = 4L,
         )
+    }
+
+    private fun seedHymns(database: ContentDatabase) {
+        val q = database.contentSchemaQueries
+        val publicDomainHymns = listOf(
+            Triple(1, "만복의 근원 하나님", "시 100:1-2") to
+                "1. 만복의 근원 하나님 온 백성 찬송드리고\n저 천사여 찬송하세 찬송 성부 성자 성령 아멘",
+            Triple(28, "복의 근원 강림하사", "삼상 7:12") to
+                "1. 복의 근원 강림하사 찬송하게 하소서\n한량없이 자비하심 측량할 길 없도다\n\n2. 주의 크신 도움 받아 이때까지 왔으니\n이와 같이 천국에도 이르기를 바라네",
+            Triple(79, "주 하나님 지으신 모든 세계", "시 8:3-4") to
+                "1. 주 하나님 지으신 모든 세계 내 마음 속에 그리어 볼 때\n하늘의 별 울려 퍼지는 뇌성 주님의 권능 우주에 찼네\n\n후렴. 주님의 높고 위대하심을 내 영혼이 찬양하네",
+            Triple(115, "기쁘다 구주 오셨네", "눅 2:10") to
+                "1. 기쁘다 구주 오셨네 만백성 맞으라\n온 교회여 다 일어나 다 찬양하여라\n다 찬양하여라 다 찬양 찬양하여라\n\n2. 구세주 탄생했으니 찬양하여라\n세상의 만물들아 다 화답하여라\n다 화답하여라 다 화답 화답하여라\n\n3. 은혜와 진리 되신 주 다 주관하시니\n만국 백성 구주 앞에 다 경배하여라\n\n아멘",
+            Triple(122, "참 반가운 성도여", "눅 2:15") to
+                "1. 참 반가운 성도여 다 이리 와서\n베들레헴 성내에 가 봅시다\n\n후렴. 왕 되신 주께 경배하세\n왕 되신 주께 경배하세\n\n2. 구유에 누이신 아기를 보고\n엎드려 절하며 찬송하세\n\n아멘",
+            Triple(126, "천사 찬송하기를", "눅 2:14") to
+                "1. 천사 찬송하기를 거룩하신 구주께\n영광 돌려보내세 구주 오늘 나셨네\n\n후렴. 영광을 높이 계신 주께 영광을 높이 계신 주님께",
+            Triple(200, "달고 오묘한 그 말씀", "시 119:105") to
+                "1. 달고 오묘한 그 말씀 생명의 말씀은\n귀한 그 말씀 진실로 생명의 말씀이\n\n후렴. 아름답고 귀한 말씀 생명샘이로다",
+            Triple(305, "나 같은 죄인 살리신", "엡 2:8") to
+                "1. 나 같은 죄인 살리신 주 은혜 놀라워\n잃었던 생명 찾았고 광명을 얻었네\n\n2. 큰 죄악에서 건지신 주 은혜 고마워\n나 처음 믿은 그 시간 귀하고 귀하다",
+            Triple(370, "주 안에 있는 나에게", "사 43:1-2") to
+                "1. 주 안에 있는 나에게 딴 근심 있으랴\n십자가 밑에 나아가 내 짐을 풀었네\n\n후렴. 주님을 찬송하면서 할렐루야 할렐루야\n내 앞길 멀고 험해도 나 주님만 따라가리",
+            Triple(405, "주의 친절한 팔에 안기세", "신 33:27") to
+                "1. 주의 친절한 팔에 안기세 우리 맘이 평안하리니\n항상 기쁘고 복이 되겠네 영원하신 팔에 안기세\n\n후렴. 주의 팔에 그 크신 팔에 안기세",
+            Triple(435, "나의 영원하신 기업", "시 73:25") to
+                "1. 나의 영원하신 기업 생명보다 귀하다\n나의 갈길 다 가도록 나와 동행하소서",
+            Triple(488, "이 몸의 소망 무엔가", "히 6:19") to
+                "1. 이 몸의 소망 무엔가 우리 주 예수뿐일세\n우리 주 예수밖에는 믿을 이 아주 없도다\n\n후렴. 주 나의 반석이시니 그 위에 내가 서리라",
+            Triple(545, "이 눈에 아무 증거 아니 뵈어도", "히 11:1") to
+                "1. 이 눈에 아무 증거 아니 뵈어도\n믿음만을 가지고서 늘 걸으며\n이 귀에 아무 소리 아니 들려도\n하나님의 약속 위에 서리라",
+            Triple(620, "여기에 모인 우리", "마 18:20") to
+                "1. 여기에 모인 우리 주의 은총 받은 자여라\n주께서 이 자리에 함께 계심을 아노라",
+        )
+        publicDomainHymns.forEach { (meta, lyrics) ->
+            val (number, title, ref) = meta
+            q.upsertHymn(
+                id = "hymn_ko_$number",
+                number = number.toLong(),
+                language_code = "ko",
+                title = title,
+                reference_verse = ref,
+                lyrics = lyrics,
+                is_public_domain = 1L,
+                melody_url = null,
+                vocal_url = null,
+            )
+        }
     }
 
     private fun seedDictionary(database: ContentDatabase) {

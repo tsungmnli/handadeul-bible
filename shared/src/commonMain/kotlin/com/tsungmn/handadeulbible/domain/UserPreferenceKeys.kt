@@ -13,6 +13,7 @@ object UserPreferenceKeys {
     const val COPY_INCLUDE_SECONDARY_TRANSLATION = "copy_include_secondary_translation"
     const val COPY_REFERENCE_POSITION = "copy_reference_position"
     const val CUSTOM_WORSHIP_TYPES = "custom_worship_types"
+    const val HYMN_DARK_SHEET_STYLE = "hymn_dark_sheet_style"
 }
 
 suspend fun UserRepository.loadCustomWorshipTypes(): List<WorshipType> {

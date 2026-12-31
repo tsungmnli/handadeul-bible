@@ -324,3 +324,21 @@ SELECT verse
 FROM verses
 WHERE translation_id = ? AND book_id = ? AND chapter = ?
 ORDER BY verse;
+
+-- Hymns (Phase 6.2)
+upsertHymn:
+INSERT OR REPLACE INTO hymns(
+    id, number, language_code, title, reference_verse, lyrics, is_public_domain, melody_url, vocal_url
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectHymnsByLanguage:
+SELECT id, number, language_code, title, reference_verse, lyrics, is_public_domain, melody_url, vocal_url
+FROM hymns
+WHERE language_code = ?
+ORDER BY number ASC;
+
+selectHymnById:
+SELECT id, number, language_code, title, reference_verse, lyrics, is_public_domain, melody_url, vocal_url
+FROM hymns
+WHERE id = ?;

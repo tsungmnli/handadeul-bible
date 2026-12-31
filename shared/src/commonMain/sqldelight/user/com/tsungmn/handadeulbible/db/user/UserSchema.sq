@@ -489,3 +489,18 @@ DELETE FROM hymn_user_items;
 
 deleteAllPreferences:
 DELETE FROM user_preferences;
+
+-- Hymn user items (Phase 6.2)
+selectHymnUserItemsByType:
+SELECT id, item_type, hymn_id, external_title, external_url, personal_note, updated_at
+FROM hymn_user_items
+WHERE item_type = ?
+ORDER BY updated_at DESC;
+
+deleteHymnUserItem:
+DELETE FROM hymn_user_items
+WHERE id = ?;
+
+deleteHymnUserItemByTypeAndHymnId:
+DELETE FROM hymn_user_items
+WHERE item_type = ? AND hymn_id = ?;

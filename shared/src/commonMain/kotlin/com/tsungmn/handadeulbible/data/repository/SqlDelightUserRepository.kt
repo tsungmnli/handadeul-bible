@@ -17,6 +17,7 @@ import com.tsungmn.handadeulbible.domain.backup.HandadeulBackupSnapshot
 import com.tsungmn.handadeulbible.domain.model.BibleWindowTab
 import com.tsungmn.handadeulbible.domain.model.ChapterSermonLink
 import com.tsungmn.handadeulbible.domain.model.HomeShortcutCounts
+import com.tsungmn.handadeulbible.domain.model.HymnUserRecord
 import com.tsungmn.handadeulbible.domain.model.ReadingChapterProgress
 import com.tsungmn.handadeulbible.domain.model.ReadingPlanCalculator
 import com.tsungmn.handadeulbible.domain.model.ReadingPlanRecord
@@ -766,5 +767,38 @@ class SqlDelightUserRepository(
                 )
             }
         }
+    }
+
+    override suspend fun getHymnUserItems(): List<HymnUserRecord> =
+        q.selectAllHymnUserItems().executeAsList().map { row ->
+            HymnUserRecord(
+                id = row.id,
+                itemType = row.item_type,
+                hymnId = row.hymn_id,
+                externalTitle = row.external_title,
+                externalUrl = row.external_url,
+                personalNote = row.personal_note,
+                updatedAt = row.updated_at,
+            )
+        }
+
+    override suspend fun upsertHymnUserItem(item: HymnUserRecord) {
+        q.upsertHymnUserItem(
+            id = item.id,
+            item_type = item.itemType,
+            hymn_id = item.hymnId,
+            external_title = item.externalTitle,
+            external_url = item.externalUrl,
+            personal_note = item.personalNote,
+            updated_at = item.updatedAt,
+        )
+    }
+
+    override suspend fun deleteHymnUserItem(id: String) {
+        q.deleteHymnUserItem(id)
+    }
+
+    override suspend fun deleteHymnUserItemByTypeAndHymnId(itemType: String, hymnId: String) {
+        q.deleteHymnUserItemByTypeAndHymnId(item_type = itemType, hymn_id = hymnId)
     }
 }
