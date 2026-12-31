@@ -85,6 +85,8 @@ import com.tsungmn.handadeulbible.domain.model.SermonTimestampItem
 import com.tsungmn.handadeulbible.domain.model.WorshipType
 import com.tsungmn.handadeulbible.domain.model.formatDurationMs
 import com.tsungmn.handadeulbible.domain.sermon.SuggestedSermonPassage
+import com.tsungmn.handadeulbible.domain.sync.SmallGroupShareFormatter
+import com.tsungmn.handadeulbible.domain.sync.SmallGroupShareOptions
 import com.tsungmn.handadeulbible.ui.components.ClipChip
 import com.tsungmn.handadeulbible.ui.components.HandadeulBottomSheet
 import com.tsungmn.handadeulbible.ui.components.HandadeulButton
@@ -116,6 +118,7 @@ import handadeul_bible.shared.generated.resources.ic_more_vert
 import handadeul_bible.shared.generated.resources.ic_pause
 import handadeul_bible.shared.generated.resources.ic_play_arrow
 import handadeul_bible.shared.generated.resources.ic_replay_10
+import handadeul_bible.shared.generated.resources.ic_share
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.painterResource
 
@@ -149,6 +152,7 @@ fun SermonDetailScreen(
     onRemoveCustomWorshipType: (WorshipType) -> Unit = {},
     onUpdateNotes: (applicationNote: String, prayerRequest: String) -> Unit,
     onDeleteSermon: () -> Unit,
+    onShareSmallGroupNote: (title: String, content: String) -> Unit = { _, _ -> },
     speechSnapshot: LiveSpeechSnapshot = LiveSpeechSnapshot(),
     onToggleDictation: (String) -> Unit = {},
     onUpdateTranscript: (String) -> Unit = {},
@@ -165,6 +169,8 @@ fun SermonDetailScreen(
 
     var showEditSheet by remember { mutableStateOf(false) }
     var showDeleteSheet by remember { mutableStateOf(false) }
+    var showSmallGroupShareSheet by remember { mutableStateOf(false) }
+    var shareOptions by remember { mutableStateOf(SmallGroupShareOptions()) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var newTimestampNote by remember { mutableStateOf("") }
 
@@ -301,6 +307,27 @@ fun SermonDetailScreen(
                         onDismissRequest = { showMoreMenu = false },
                         containerColor = colorScheme.surface,
                     ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "구역 나눔 공유",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = colorScheme.onSurface,
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(Res.drawable.ic_share),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(HandadeulSizes.iconInline),
+                                    tint = colorScheme.onSurfaceVariant,
+                                )
+                            },
+                            onClick = {
+                                showMoreMenu = false
+                                showSmallGroupShareSheet = true
+                            },
+                        )
                         DropdownMenuItem(
                             text = {
                                 Text(
@@ -886,13 +913,52 @@ fun SermonDetailScreen(
                         SermonSectionHeader(
                             title = "말씀 묵상 · 구역 나눔",
                             trailingContent = {
-                                Text(
-                                    text = "자동 저장",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.Normal,
-                                    ),
-                                    color = extendedColors.textMuted,
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
+                                ) {
+                                    Text(
+                                        text = "자동 저장",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.Normal,
+                                        ),
+                                        color = extendedColors.textMuted,
+                                    )
+                                    CompositionLocalProvider(
+                                        LocalMinimumInteractiveComponentSize provides HandadeulSizes.noMinimumTouchSize,
+                                    ) {
+                                        Surface(
+                                            onClick = { showSmallGroupShareSheet = true },
+                                            shape = HandadeulRadii.Chip,
+                                            color = colorScheme.primaryContainer,
+                                            border = BorderStroke(HandadeulBorders.defaultWidth, colorScheme.primary),
+                                            tonalElevation = HandadeulElevation.flat,
+                                            shadowElevation = HandadeulElevation.flat,
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(
+                                                    horizontal = HandadeulSpacing.sm,
+                                                    vertical = HandadeulSpacing.xxs,
+                                                ),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xxs),
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(Res.drawable.ic_share),
+                                                    contentDescription = null,
+                                                    tint = colorScheme.primary,
+                                                    modifier = Modifier.size(HandadeulSizes.iconInline),
+                                                )
+                                                Text(
+                                                    text = "나눔 공유",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = colorScheme.primary,
+                                                    maxLines = 1,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             },
                         )
                         Surface(
@@ -1095,6 +1161,134 @@ fun SermonDetailScreen(
                                 onUpdateMetadata(editTitle, editSpeaker, editType)
                             },
                         )
+                    }
+                }
+
+                // 구역예배 나눔 공유 시트 (Phase 6.3)
+                val shareDetail = successState?.detail
+                if (showSmallGroupShareSheet && shareDetail != null) {
+                    val sharePreviewText = remember(
+                        shareDetail,
+                        applicationDraft,
+                        prayerDraft,
+                        shareOptions,
+                    ) {
+                        SmallGroupShareFormatter.format(
+                            detail = shareDetail,
+                            worshipTypeLabel = shareDetail.sermon.worshipType.label,
+                            applicationNoteOverride = applicationDraft,
+                            prayerRequestOverride = prayerDraft,
+                            options = shareOptions,
+                        )
+                    }
+                    HandadeulBottomSheet(
+                        onDismissRequest = { showSmallGroupShareSheet = false },
+                        isFormSheet = true,
+                        iconRes = Res.drawable.ic_share,
+                        iconTint = colorScheme.primary,
+                        title = "구역예배 나눔 공유",
+                    ) {
+                        Text(
+                            text = "공유할 항목을 선택한 뒤 복사하거나 카카오톡으로 전달해보세요.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = extendedColors.textMuted,
+                        )
+                        CompositionLocalProvider(
+                            LocalMinimumInteractiveComponentSize provides HandadeulSizes.noMinimumTouchSize,
+                        ) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+                                verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+                            ) {
+                                val toggles = listOf(
+                                    Triple("본문", shareOptions.includePassages) {
+                                        shareOptions = shareOptions.copy(includePassages = !shareOptions.includePassages)
+                                    },
+                                    Triple("적용·나눔", shareOptions.includeApplication) {
+                                        shareOptions = shareOptions.copy(includeApplication = !shareOptions.includeApplication)
+                                    },
+                                    Triple("기도제목", shareOptions.includePrayer) {
+                                        shareOptions = shareOptions.copy(includePrayer = !shareOptions.includePrayer)
+                                    },
+                                    Triple("타임스탬프", shareOptions.includeTimestamps) {
+                                        shareOptions = shareOptions.copy(includeTimestamps = !shareOptions.includeTimestamps)
+                                    },
+                                )
+                                toggles.forEach { (label, checked, onToggle) ->
+                                    Surface(
+                                        onClick = onToggle,
+                                        shape = HandadeulRadii.Chip,
+                                        color = if (checked) colorScheme.primaryContainer else colorScheme.surface,
+                                        border = BorderStroke(
+                                            width = HandadeulBorders.defaultWidth,
+                                            color = if (checked) colorScheme.primary else colorScheme.outlineVariant,
+                                        ),
+                                        tonalElevation = HandadeulElevation.flat,
+                                        shadowElevation = HandadeulElevation.flat,
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontWeight = if (checked) FontWeight.Bold else FontWeight.Normal,
+                                            ),
+                                            color = if (checked) colorScheme.primary else extendedColors.textMuted,
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(
+                                                horizontal = HandadeulSpacing.sm,
+                                                vertical = HandadeulSpacing.xs,
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(HandadeulRadii.md),
+                            color = colorScheme.surface,
+                            border = BorderStroke(HandadeulBorders.defaultWidth, colorScheme.outlineVariant),
+                            tonalElevation = HandadeulElevation.flat,
+                            shadowElevation = HandadeulElevation.flat,
+                        ) {
+                            Text(
+                                text = sharePreviewText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colorScheme.onSurface,
+                                modifier = Modifier.padding(HandadeulSpacing.md),
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            HandadeulButton(
+                                text = "복사",
+                                onClick = {
+                                    clipboardManager.setText(AnnotatedString(sharePreviewText))
+                                    showSmallGroupShareSheet = false
+                                    onShowDetailSnackbar("구역 나눔 노트를 복사했어요.")
+                                },
+                                variant = HandadeulButtonVariant.Default,
+                                compactShape = true,
+                                fillWidth = false,
+                            )
+                            HandadeulButton(
+                                text = "공유하기",
+                                onClick = {
+                                    val shareTitle = shareDetail.sermon.title
+                                        ?.takeIf { it.isNotBlank() }
+                                        ?: "구역예배 말씀 나눔"
+                                    showSmallGroupShareSheet = false
+                                    onShareSmallGroupNote(shareTitle, sharePreviewText)
+                                },
+                                variant = HandadeulButtonVariant.Confirm,
+                                compactShape = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                 }
 

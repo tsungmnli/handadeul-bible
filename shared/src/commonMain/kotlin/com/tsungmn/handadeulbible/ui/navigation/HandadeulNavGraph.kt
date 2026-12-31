@@ -54,6 +54,7 @@ import androidx.navigation.toRoute
 import com.tsungmn.handadeulbible.core.audio.RecorderState
 import com.tsungmn.handadeulbible.core.audio.rememberMicrophonePermissionRequester
 import com.tsungmn.handadeulbible.core.di.HandadeulContainer
+import com.tsungmn.handadeulbible.core.network.LocalVaultCloudSyncService
 import com.tsungmn.handadeulbible.core.platform.PlatformBackHandler
 import com.tsungmn.handadeulbible.core.platform.PlatformKeepScreenOn
 import com.tsungmn.handadeulbible.core.platform.createPlatformBackupFileHandler
@@ -64,6 +65,9 @@ import com.tsungmn.handadeulbible.domain.backup.HandadeulMarkdownExporter
 import com.tsungmn.handadeulbible.domain.loadCopyFormatSettings
 import com.tsungmn.handadeulbible.domain.share.ShareVerseLine
 import com.tsungmn.handadeulbible.domain.share.VerseShareCardPayload
+import com.tsungmn.handadeulbible.domain.sync.CloudSyncAccount
+import com.tsungmn.handadeulbible.domain.sync.CloudSyncProvider
+import com.tsungmn.handadeulbible.domain.sync.CloudSyncUiState
 import com.tsungmn.handadeulbible.ui.components.share.VerseShareCardScreen
 import com.tsungmn.handadeulbible.domain.model.LanguageInfo
 import com.tsungmn.handadeulbible.domain.model.TranslationInfo
@@ -279,6 +283,8 @@ fun HandadeulAppShell(
     }
     val hymnUiState by hymnViewModel.uiState.collectAsState()
     val backupHandler = remember { createPlatformBackupFileHandler() }
+    val cloudSyncService = remember(backupHandler) { LocalVaultCloudSyncService(backupHandler) }
+    var cloudSyncState by remember { mutableStateOf(CloudSyncUiState()) }
     var savedBackupFiles by remember { mutableStateOf(backupHandler.listBackupFiles()) }
     var backupStatusMessage by remember { mutableStateOf<String?>(null) }
     var backupStatusIsError by remember { mutableStateOf(false) }
@@ -345,6 +351,31 @@ fun HandadeulAppShell(
             val savedScale = repositories.user.getPreference(UserPreferenceKeys.BASE_SCRIPTURE_SCALE)
                 ?.toFloatOrNull()
             val savedUiLang = repositories.user.getPreference(UserPreferenceKeys.UI_LANGUAGE_CODE)
+            val savedSyncProvider = repositories.user.getPreference(UserPreferenceKeys.CLOUD_SYNC_PROVIDER)
+                ?.let { raw -> CloudSyncProvider.entries.firstOrNull { it.name == raw } }
+            val savedSyncEmail = repositories.user.getPreference(UserPreferenceKeys.CLOUD_SYNC_EMAIL)
+            val savedSyncDisplayName = repositories.user.getPreference(UserPreferenceKeys.CLOUD_SYNC_DISPLAY_NAME)
+            val savedSyncSignedInAt = repositories.user.getPreference(UserPreferenceKeys.CLOUD_SYNC_SIGNED_IN_AT)
+                ?.toLongOrNull() ?: 0L
+            val savedAutoSync = repositories.user.getPreference(UserPreferenceKeys.CLOUD_SYNC_AUTO_ENABLED)
+                ?.toBooleanStrictOrNull() ?: false
+            val savedLastSyncAt = repositories.user.getPreference(UserPreferenceKeys.CLOUD_SYNC_LAST_AT)
+                ?.toLongOrNull()
+            cloudSyncState = CloudSyncUiState(
+                account = if (savedSyncProvider != null && !savedSyncEmail.isNullOrBlank()) {
+                    CloudSyncAccount(
+                        provider = savedSyncProvider,
+                        email = savedSyncEmail,
+                        displayName = savedSyncDisplayName?.ifBlank { savedSyncEmail.substringBefore("@") }
+                            ?: savedSyncEmail.substringBefore("@"),
+                        signedInAtEpochMs = savedSyncSignedInAt,
+                    )
+                } else {
+                    null
+                },
+                autoSyncEnabled = savedAutoSync,
+                lastSyncedAtEpochMs = savedLastSyncAt,
+            )
             copyFormatSettings = repositories.user.loadCopyFormatSettings()
             availableLanguages = repositories.content.getLanguages()
             availableTranslations = repositories.content.getTranslations()
@@ -1055,6 +1086,13 @@ fun HandadeulAppShell(
                                 navController.popBackStack()
                             }
                         },
+                        onShareSmallGroupNote = { title, content ->
+                            backupHandler.shareTextContent(
+                                title = title,
+                                content = content,
+                                mimeType = "text/plain",
+                            )
+                        },
                         speechSnapshot = speechSnapshot,
                         onToggleDictation = recordingViewModel::toggleDetailDictation,
                         onUpdateTranscript = recordingViewModel::updateSermonTranscript,
@@ -1332,6 +1370,79 @@ fun HandadeulAppShell(
                                         mimeType = "text/markdown",
                                     )
                                 }
+                            }
+                        },
+                        cloudSyncState = cloudSyncState,
+                        onSignInCloudSync = { provider, email ->
+                            val cleanEmail = email.trim()
+                            val now = Clock.System.now().toEpochMilliseconds()
+                            val displayName = cleanEmail.substringBefore("@").ifBlank { provider.label }
+                            val account = CloudSyncAccount(
+                                provider = provider,
+                                email = cleanEmail,
+                                displayName = displayName,
+                                signedInAtEpochMs = now,
+                            )
+                            persistPreference(UserPreferenceKeys.CLOUD_SYNC_PROVIDER, provider.name)
+                            persistPreference(UserPreferenceKeys.CLOUD_SYNC_EMAIL, cleanEmail)
+                            persistPreference(UserPreferenceKeys.CLOUD_SYNC_DISPLAY_NAME, displayName)
+                            persistPreference(UserPreferenceKeys.CLOUD_SYNC_SIGNED_IN_AT, now.toString())
+                            cloudSyncState = cloudSyncState.copy(
+                                account = account,
+                                statusMessage = "${provider.label} 계정을 연결했어요. 이제 언제든 동기화·병합할 수 있어요.",
+                                isError = false,
+                            )
+                        },
+                        onSignOutCloudSync = {
+                            persistPreference(UserPreferenceKeys.CLOUD_SYNC_PROVIDER, "")
+                            persistPreference(UserPreferenceKeys.CLOUD_SYNC_EMAIL, "")
+                            persistPreference(UserPreferenceKeys.CLOUD_SYNC_DISPLAY_NAME, "")
+                            persistPreference(UserPreferenceKeys.CLOUD_SYNC_SIGNED_IN_AT, "")
+                            persistPreference(UserPreferenceKeys.CLOUD_SYNC_AUTO_ENABLED, "false")
+                            cloudSyncState = CloudSyncUiState(
+                                statusMessage = "계정 연결을 해제했어요. 로컬 기록은 그대로 유지됩니다.",
+                                isError = false,
+                            )
+                        },
+                        onToggleAutoCloudSync = { enabled ->
+                            persistPreference(UserPreferenceKeys.CLOUD_SYNC_AUTO_ENABLED, enabled.toString())
+                            cloudSyncState = cloudSyncState.copy(
+                                autoSyncEnabled = enabled,
+                                statusMessage = if (enabled) "자동 동기화 준비를 켰어요." else "자동 동기화 준비를 껐어요.",
+                                isError = false,
+                            )
+                        },
+                        onTriggerCloudSync = {
+                            val account = cloudSyncState.account ?: return@SettingsScreen
+                            if (cloudSyncState.isSyncing) return@SettingsScreen
+                            cloudSyncState = cloudSyncState.copy(isSyncing = true, statusMessage = null, isError = false)
+                            coroutineScope.launch {
+                                val now = Clock.System.now().toEpochMilliseconds()
+                                val localSnapshot = repositories.user.exportUserBackupSnapshot(now)
+                                cloudSyncService.syncSnapshot(account, localSnapshot, now)
+                                    .onSuccess { result ->
+                                        repositories.user.restoreUserBackupSnapshot(result.mergedSnapshot)
+                                        persistPreference(UserPreferenceKeys.CLOUD_SYNC_LAST_AT, now.toString())
+                                        homeViewModel.refresh()
+                                        bibleViewModel.retry()
+                                        recordingViewModel.refresh()
+                                        readingPlanViewModel.refresh()
+                                        hymnViewModel.load()
+                                        val s = result.stats
+                                        cloudSyncState = cloudSyncState.copy(
+                                            isSyncing = false,
+                                            lastSyncedAtEpochMs = now,
+                                            isError = false,
+                                            statusMessage = "병합 완료 · 북마크 ${s.bookmarksMerged} · 메모 ${s.memosMerged} · 설교 ${s.sermonsMerged} · 통독 ${s.readingChaptersMerged}장 (충돌 ${s.conflictsResolved}건 자동 해결)",
+                                        )
+                                    }
+                                    .onFailure { err ->
+                                        cloudSyncState = cloudSyncState.copy(
+                                            isSyncing = false,
+                                            isError = true,
+                                            statusMessage = err.message ?: "동기화 병합 중 오류가 발생했어요.",
+                                        )
+                                    }
                             }
                         },
                         onNavigateBack = { navController.popBackStack() },

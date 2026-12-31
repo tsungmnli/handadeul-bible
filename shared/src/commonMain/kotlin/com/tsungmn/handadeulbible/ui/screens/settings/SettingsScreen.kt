@@ -25,6 +25,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -42,6 +44,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.tsungmn.handadeulbible.core.platform.PlatformBackHandler
@@ -51,12 +55,15 @@ import com.tsungmn.handadeulbible.domain.CopyReferencePosition
 import com.tsungmn.handadeulbible.domain.CopyVerseEntry
 import com.tsungmn.handadeulbible.domain.model.LanguageInfo
 import com.tsungmn.handadeulbible.domain.model.TranslationInfo
+import com.tsungmn.handadeulbible.domain.sync.CloudSyncProvider
+import com.tsungmn.handadeulbible.domain.sync.CloudSyncUiState
 import com.tsungmn.handadeulbible.ui.components.ClipChip
 import com.tsungmn.handadeulbible.ui.components.HandadeulBottomSheet
 import com.tsungmn.handadeulbible.ui.components.HandadeulButton
 import com.tsungmn.handadeulbible.ui.components.HandadeulButtonVariant
 import com.tsungmn.handadeulbible.ui.components.HandadeulSheetActionRow
 import com.tsungmn.handadeulbible.ui.components.HandadeulTopBar
+import com.tsungmn.handadeulbible.ui.components.HandadeulTextField
 import com.tsungmn.handadeulbible.ui.components.LongCheckboxItem
 import com.tsungmn.handadeulbible.ui.components.ReadingPlanCard
 import com.tsungmn.handadeulbible.ui.components.horizontalSafeDrawingPadding
@@ -99,6 +106,11 @@ fun SettingsScreen(
     onRestoreFromBackupFile: (String) -> Unit = {},
     onRestoreFromRawJson: (String) -> Unit = {},
     onExportMarkdownNotes: () -> Unit = {},
+    cloudSyncState: CloudSyncUiState = CloudSyncUiState(),
+    onSignInCloudSync: (CloudSyncProvider, String) -> Unit = { _, _ -> },
+    onSignOutCloudSync: () -> Unit = {},
+    onTriggerCloudSync: () -> Unit = {},
+    onToggleAutoCloudSync: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -107,6 +119,9 @@ fun SettingsScreen(
     var rawJsonDraft by remember { mutableStateOf("") }
     var pendingRestoreFile by remember { mutableStateOf<String?>(null) }
     var pendingRestoreRawJson by remember { mutableStateOf<String?>(null) }
+    var isCloudConnectExpanded by remember { mutableStateOf(false) }
+    var selectedProvider by remember { mutableStateOf(CloudSyncProvider.GOOGLE) }
+    var syncEmailDraft by remember { mutableStateOf("") }
 
     PlatformBackHandler(enabled = true) {
         when {
@@ -451,7 +466,211 @@ fun SettingsScreen(
 
             HorizontalDivider(thickness = HandadeulBorders.defaultWidth, color = extendedColors.divider)
 
-            // 4. 데이터 백업 · 내보내기 (Phase 3.4)
+            // 4. 선택적 클라우드 동기화 (Phase 6.3)
+            SettingsSection(title = "클라우드 동기화 (선택)") {
+                if (!cloudSyncState.statusMessage.isNullOrBlank()) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(HandadeulRadii.md),
+                        color = if (cloudSyncState.isError) colorScheme.errorContainer else colorScheme.primaryContainer,
+                        tonalElevation = HandadeulElevation.flat,
+                        shadowElevation = HandadeulElevation.flat,
+                    ) {
+                        Text(
+                            text = cloudSyncState.statusMessage,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (cloudSyncState.isError) {
+                                colorScheme.onErrorContainer
+                            } else {
+                                colorScheme.onPrimaryContainer
+                            },
+                            modifier = Modifier.padding(HandadeulSpacing.md),
+                        )
+                    }
+                }
+
+                val connectedAccount = cloudSyncState.account
+                if (connectedAccount == null) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(HandadeulRadii.md),
+                        color = colorScheme.surface,
+                        border = BorderStroke(HandadeulBorders.defaultWidth, colorScheme.outlineVariant),
+                        tonalElevation = HandadeulElevation.flat,
+                        shadowElevation = HandadeulElevation.flat,
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(HandadeulSpacing.md),
+                            verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+                        ) {
+                            Text(
+                                text = "오프라인 우선 모드 사용 중",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "로그인하지 않아도 성경·통독·설교·찬양의 모든 기능을 오프라인으로 동일하게 사용할 수 있어요.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = extendedColors.textMuted,
+                            )
+                        }
+                    }
+
+                    HandadeulButton(
+                        text = if (isCloudConnectExpanded) "계정 연결 닫기" else "동기화 계정 연결 (선택)",
+                        onClick = { isCloudConnectExpanded = !isCloudConnectExpanded },
+                        variant = HandadeulButtonVariant.Default,
+                        compactShape = true,
+                    )
+
+                    AnimatedVisibility(
+                        visible = isCloudConnectExpanded,
+                        enter = expandVertically(tween(220)) + fadeIn(tween(180)),
+                        exit = shrinkVertically(tween(200)) + fadeOut(tween(150)),
+                    ) {
+                        val submitSignIn = {
+                            val cleanEmail = syncEmailDraft.trim()
+                            if (cleanEmail.contains("@") && cleanEmail.contains(".")) {
+                                onSignInCloudSync(selectedProvider, cleanEmail)
+                                syncEmailDraft = ""
+                                isCloudConnectExpanded = false
+                            }
+                        }
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.sm),
+                        ) {
+                            CompositionLocalProvider(
+                                LocalMinimumInteractiveComponentSize provides HandadeulSizes.noMinimumTouchSize,
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    CloudSyncProvider.entries.forEach { provider ->
+                                        val isSelected = selectedProvider == provider
+                                        Surface(
+                                            onClick = { selectedProvider = provider },
+                                            shape = HandadeulRadii.Chip,
+                                            color = if (isSelected) colorScheme.primaryContainer else colorScheme.surface,
+                                            border = BorderStroke(
+                                                width = HandadeulBorders.defaultWidth,
+                                                color = if (isSelected) colorScheme.primary else colorScheme.outlineVariant,
+                                            ),
+                                            tonalElevation = HandadeulElevation.flat,
+                                            shadowElevation = HandadeulElevation.flat,
+                                        ) {
+                                            Text(
+                                                text = provider.label,
+                                                style = MaterialTheme.typography.labelLarge.copy(
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                                ),
+                                                color = if (isSelected) colorScheme.primary else colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.padding(
+                                                    horizontal = HandadeulSpacing.md,
+                                                    vertical = HandadeulSpacing.xs,
+                                                ),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(HandadeulSpacing.xs),
+                            ) {
+                                HandadeulTextField(
+                                    value = syncEmailDraft,
+                                    onValueChange = { syncEmailDraft = it },
+                                    placeholder = "이메일 주소 (예: name@example.com)",
+                                    compact = true,
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.Email,
+                                        imeAction = ImeAction.Done,
+                                    ),
+                                    keyboardActions = KeyboardActions(onDone = { submitSignIn() }),
+                                    modifier = Modifier.weight(1f),
+                                )
+                                HandadeulButton(
+                                    text = "연결",
+                                    onClick = submitSignIn,
+                                    enabled = syncEmailDraft.contains("@") && syncEmailDraft.contains("."),
+                                    variant = HandadeulButtonVariant.Confirm,
+                                    compactShape = true,
+                                    fillWidth = false,
+                                )
+                            }
+                            Text(
+                                text = "현재는 원격 서버 비용 0원 로컬 금고 어댑터로 안전하게 병합 동작을 제공하며, 추후 Supabase/Firebase/Drive에 그대로 연결됩니다.",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
+                                color = extendedColors.textMuted,
+                            )
+                        }
+                    }
+                } else {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(HandadeulRadii.md),
+                        color = colorScheme.surface,
+                        border = BorderStroke(HandadeulBorders.defaultWidth, colorScheme.outlineVariant),
+                        tonalElevation = HandadeulElevation.flat,
+                        shadowElevation = HandadeulElevation.flat,
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(HandadeulSpacing.md),
+                            verticalArrangement = Arrangement.spacedBy(HandadeulSpacing.xxs),
+                        ) {
+                            Text(
+                                text = "${connectedAccount.provider.label} 계정 연결됨",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colorScheme.primary,
+                            )
+                            Text(
+                                text = connectedAccount.email,
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                                color = colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = if (cloudSyncState.lastSyncedAtEpochMs != null) {
+                                    "최근 동기화 병합 완료"
+                                } else {
+                                    "아직 동기화하지 않았어요."
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
+                                color = extendedColors.textMuted,
+                            )
+                        }
+                    }
+
+                    HandadeulButton(
+                        text = if (cloudSyncState.isSyncing) "동기화 병합 중..." else "지금 동기화 · 병합",
+                        onClick = onTriggerCloudSync,
+                        isLoading = cloudSyncState.isSyncing,
+                        variant = HandadeulButtonVariant.Confirm,
+                        compactShape = true,
+                    )
+                    ReadingPlanCard(
+                        title = "자동 동기화",
+                        subtitle = "기록 변경 시 백그라운드 병합 준비",
+                        selected = cloudSyncState.autoSyncEnabled,
+                        onClick = { onToggleAutoCloudSync(!cloudSyncState.autoSyncEnabled) },
+                    )
+                    HandadeulButton(
+                        text = "계정 연결 해제",
+                        onClick = onSignOutCloudSync,
+                        variant = HandadeulButtonVariant.Cancel,
+                        compactShape = true,
+                    )
+                }
+            }
+
+            HorizontalDivider(thickness = HandadeulBorders.defaultWidth, color = extendedColors.divider)
+
+            // 5. 데이터 백업 · 내보내기 (Phase 3.4)
             SettingsSection(title = "데이터 백업 · 내보내기") {
                 if (!backupStatusMessage.isNullOrBlank()) {
                     Surface(

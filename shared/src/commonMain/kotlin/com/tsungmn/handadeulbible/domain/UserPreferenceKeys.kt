@@ -14,6 +14,12 @@ object UserPreferenceKeys {
     const val COPY_REFERENCE_POSITION = "copy_reference_position"
     const val CUSTOM_WORSHIP_TYPES = "custom_worship_types"
     const val HYMN_DARK_SHEET_STYLE = "hymn_dark_sheet_style"
+    const val CLOUD_SYNC_PROVIDER = "cloud_sync_provider"
+    const val CLOUD_SYNC_EMAIL = "cloud_sync_email"
+    const val CLOUD_SYNC_DISPLAY_NAME = "cloud_sync_display_name"
+    const val CLOUD_SYNC_SIGNED_IN_AT = "cloud_sync_signed_in_at"
+    const val CLOUD_SYNC_AUTO_ENABLED = "cloud_sync_auto_enabled"
+    const val CLOUD_SYNC_LAST_AT = "cloud_sync_last_at"
 }
 
 suspend fun UserRepository.loadCustomWorshipTypes(): List<WorshipType> {
